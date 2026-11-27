@@ -49,22 +49,26 @@
     cat: {
       name: "Йольский кот", petted: "Мурчит и щурится", playing: "Гоняет клубок",
       idle: { normal: "Чинно сидит в шарфе", idle1: "Проверяет носки: у кого нет обновок", idle2: "Сбивает шар с ёлки", idle3: "Сидит в коробке у свечки" },
-      short: { idle1: "носки", idle2: "ёлка", idle3: "коробка" }, shift: 0
+      short: { idle1: "носки", idle2: "ёлка", idle3: "коробка" }, shift: 0,
+      quirk: "Ласковый кусь", quirkPic: false // quirkPic: true, когда появится sprites/<зверь>/quirk.webp
     },
     yeti: {
       name: "Йети", petted: "Жмурится от удовольствия", playing: "Подкидывает снежок",
       idle: { normal: "Стоит и улыбается клыками", idle1: "Любуется своим следом", idle2: "Лепит снеговика, похожего на себя", idle3: "Ловит снежинки языком" },
-      short: { idle1: "след", idle2: "снеговик", idle3: "снежинки" }, shift: 2
+      short: { idle1: "след", idle2: "снеговик", idle3: "снежинки" }, shift: 2,
+      quirk: "Отряхнулся снегом прямо на вас", quirkPic: false
     },
     haber: {
       name: "Хабергайс", petted: "Жмурится и звенит колокольчиком", playing: "Играет с бумажным фонариком",
       idle: { normal: "Стоит и позвякивает колокольчиком", idle1: "Ухает на луну с забора", idle2: "Щёлкает челюстью, как кастаньетами", idle3: "Жуёт овёс из снопа" },
-      short: { idle1: "луна", idle2: "челюсть", idle3: "овёс" }, shift: 1
+      short: { idle1: "луна", idle2: "челюсть", idle3: "овёс" }, shift: 1,
+      quirk: "Щёлк деревянной челюстью", quirkPic: false
     },
     pig: {
       name: "Золотой поросёнок", petted: "Хрюкает от удовольствия", playing: "Катает грецкий орех",
       idle: { normal: "Стоит и позвякивает колокольчиком", idle1: "Любуется своим отражением на стене", idle2: "Пересчитывает карповую чешую, как монетки", idle3: "Валяется в снегу и оставляет золотой отпечаток" },
-      short: { idle1: "отражение", idle2: "чешуя", idle3: "снег" }, shift: 3
+      short: { idle1: "отражение", idle2: "чешуя", idle3: "снег" }, shift: 3,
+      quirk: "Требует чесать пузико", quirkPic: false
     }
   };
   var KEYS = ["normal", "hungry", "lonely", "petted", "playing", "full", "bored", "sick", "sulk", "idle1", "idle2", "idle3", "final", "runaway"];
@@ -278,13 +282,14 @@
     s.attnUntil = Math.max(s.attnUntil, s.day);
     s.reaction = "petted";
     if (s.sick) s.sick.scratch = true;
-    // Йольский кот мурлычет от трёх до семи раз, а потом ласково кусает
-    if (s.pet === "cat") {
-      if (!s.biteAt) s.biteAt = 3 + Math.floor(Math.random() * 5);
-      s.purrs = (s.purrs || 0) + 1;
-      if (s.purrs >= s.biteAt) {
-        s.purrs = 0; s.biteAt = 3 + Math.floor(Math.random() * 5); s.reaction = "bite";
-        return extra ? { text: "Кусь! Ласково оттяпал половину пальцев.", tone: "warn" } : say(s, "Поглажен и в благодарность ласково кусь. Внимания хватит по " + dateOf(s, s.attnUntil) + ".", "good");
+    // Причуда: после 3–7 поглаживаний подряд зверь выкидывает своё (кот ласково кусает и т. п.)
+    var Q = PETS[s.pet].quirk;
+    if (Q) {
+      if (!s.quirkAt) s.quirkAt = 3 + Math.floor(Math.random() * 5);
+      s.strokes = (s.strokes || 0) + 1;
+      if (s.strokes >= s.quirkAt) {
+        s.strokes = 0; s.quirkAt = 3 + Math.floor(Math.random() * 5); s.reaction = "quirk";
+        return extra ? { text: Q + "!", tone: "warn" } : say(s, "Поглажен. " + Q + "! Внимания хватит по " + dateOf(s, s.attnUntil) + ".", "good");
       }
     }
     if (extra) return { text: PETS[s.pet].petted + ".", tone: "good" }; // лишние поглаживания журнал не засоряют
@@ -420,7 +425,7 @@
     if (s.runaway) return { key: "runaway", text: "В бегах с " + dateOf(s, s.runaway.day) + ". Приманить можно только игровым постом." };
     if (s.sulkDay === s.day) return { key: "sulk", text: "Обиделся на просроченную игру и до полуночи сидит спиной" };
     if (s.reaction === "petted") return { key: "petted", text: P.petted };
-    if (s.reaction === "bite") return { key: "petted", text: "Ласковый кусь! Оттяпал половину пальцев", fx: "bite" };
+    if (s.reaction === "quirk") return { key: P.quirkPic ? "quirk" : "petted", text: P.quirk };
     if (s.reaction === "playing") return { key: "playing", text: P.playing };
     if (s.reaction === "full") return { key: "full", text: "Больше не лезет" };
     if (s.reaction === "bored") return { key: "bored", text: "Мысли надоели, хочет заявку или пост" };
@@ -502,8 +507,6 @@
     ".stats dt.food::before, .stats dt.attn::before, .group::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }",
     ".stats dt.food::before, .group.food::before { background: var(--food); } .stats dt.attn::before, .group.attn::before { background: var(--attn); }",
     ".hint { font-size: 13px; color: var(--muted); }",
-    "@keyframes pitomnik-bite { 0%, 100% { transform: none; } 20% { transform: translateX(-6px) rotate(-3deg); } 40% { transform: translateX(6px) rotate(3deg); } 60% { transform: translateX(-4px) rotate(-2deg); } 80% { transform: translateX(3px); } }",
-    ".stage img.bite { animation: pitomnik-bite .45s ease-in-out 1; }",
     ".duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }",
     ".half { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }",
     ".half > button { align-self: stretch; padding-left: 6px; padding-right: 6px; }",
@@ -935,8 +938,7 @@
     this.$("scratch").addEventListener("click", function () {
       if (self.$("scratch").disabled) return;
       self.tick(); self.showResult(scratch(self.state()));
-      var img = self.$("petimg");
-      if (self.state().reaction === "bite" && img) { img.classList.remove("bite"); void img.offsetWidth; img.classList.add("bite"); } self.preview = null; self.queueSave(); self.render(); });
+ self.preview = null; self.queueSave(); self.render(); });
     this.$("previewClose").addEventListener("click", function () { self.preview = null; self.render(); });
     this.$("petLimit").addEventListener("click", function () {
       var ui = self.data.ui || (self.data.ui = {});
@@ -1010,7 +1012,7 @@
     var v = view(s, this.clock.slot(s)), key = this.preview || v.key;
     var img = this.$("petimg"), want = sprite(s.pet, key);
     if (img.getAttribute("src") !== want) img.setAttribute("src", want);
-    img.className = (key === "runaway" ? "scene" : "") + (v.fx === "bite" && !this.preview ? " bite" : "");
+    img.className = key === "runaway" ? "scene" : "";
     img.alt = P.name + ": " + (this.preview ? (LABELS[key] || P.short[key]) : v.text);
     this.$("caption").textContent = v.text;
     this.$("preview").hidden = !this.preview;
@@ -1076,7 +1078,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.6.3" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.0" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
