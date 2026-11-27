@@ -897,7 +897,10 @@
     else if (s.pausedAt) cd.textContent = "Пауза";
     else {
       var sec = Math.ceil(this.clock.msLeft(s) / 1000);
-      if (this.mode === "days") { var min = Math.ceil(sec / 60); cd.textContent = "осталось " + Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0"); }
+      if (this.mode === "days") {
+        var min = Math.ceil(sec / 60), hh = Math.floor(min / 60), mm = min % 60;
+        cd.textContent = "осталось " + (hh ? hh + " ч." + (mm ? " " + mm + " мин." : "") : mm + " мин.");
+      }
       else cd.textContent = "осталось " + Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
       cd.title = "До смены дня в полночь по Москве";
     }
@@ -970,7 +973,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.11" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.12" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
