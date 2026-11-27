@@ -149,6 +149,12 @@
     var elapsed = (s.pausedAt || Date.now()) - s.start;
     return Math.min(LAST_DAY, Math.floor(elapsed / MINUTE_DAY_MS) + 1);
   };
+  // Четверть суток: 0–3 (по 6 часов по Москве; в минутной отладке по 15 секунд)
+  Clock.prototype.slot = function (s) {
+    if (this.mode === "days") return Math.floor(((Date.now() + MSK_OFFSET_MS) % 86400000) / 21600000);
+    var e = (s.pausedAt || Date.now()) - s.start;
+    return Math.floor((e % MINUTE_DAY_MS) / (MINUTE_DAY_MS / 4));
+  };
   Clock.prototype.msLeft = function (s) {
     if (this.mode === "days") { var now = Date.now(); return (mskDayIndex(now) + 1) * 86400000 - MSK_OFFSET_MS - now; }
     var elapsed = (s.pausedAt || Date.now()) - s.start;
@@ -362,7 +368,17 @@
     return out + "</span>";
   }
 
-  function view(s) {
+  // Спокойное занятие сытого и довольного зверя: меняется каждые 6 часов, выбирается случайно,
+  // но закреплённо — от зверя и времени, так что у хозяина и у соседей оно одинаковое
+  var IDLE = ["normal", "idle1", "idle2", "idle3"];
+  function idlePick(s, day, slot) {
+    var seed = String(s.start || s.adoptDay || s.pet) + ":" + s.pet;
+    var r = function (k) { return parseInt(hash(seed + ":" + k), 36); };
+    var n = Math.max(0, (day - 1) * 4 + slot), cur = r(0) % IDLE.length;
+    for (var k = 1; k <= n; k++) cur = (cur + 1 + r(k) % (IDLE.length - 1)) % IDLE.length; // каждый раз одно из трёх других
+    return cur;
+  }
+  function view(s, slot) {
     var P = PETS[s.pet];
     if (isFinal(s)) return { key: "final", text: "Вырос, нарядился и принёс подарок. Здесь будет сообщение с подарком." };
     if (s.runaway) return { key: "runaway", text: "В бегах с " + dateOf(s, s.runaway.day) + ". Приманить можно только игровым постом." };
@@ -377,7 +393,7 @@
     if (h >= 1) return { key: "hungry", text: s.fedUntil === 0 ? "Ждёт первую кормёжку" : "Грустит у пустой миски, " + h + "-й день" };
     if (l >= 1) return { key: "lonely", text: "Скучает по хозяину, " + l + "-й день" };
     if (s.bored) return { key: "bored", text: "Мысли надоели, хочет заявку или пост" };
-    var idle = ["normal", "idle1", "idle2", "idle3"][(s.day + P.shift) % 4];
+    var idle = IDLE[idlePick(s, s.day, slot || 0)];
     return { key: idle, text: P.idle[idle] };
   }
 
@@ -760,7 +776,7 @@
       if (!st.cal) st.cal = self.mode === "days" ? "real" : "dec";
       var target = clock.day(st), guard = 0;
       while (st.day < target && guard++ < LAST_DAY) nextDay(st, true);
-      var v = view(st), away = !!st.runaway;
+      var v = view(st, clock.slot(st)), away = !!st.runaway;
       var fed = away ? 0 : Math.max(0, Math.min(3, st.fedUntil - st.day + 1));
       var attn = away ? 0 : Math.max(0, Math.min(2, st.attnUntil - st.day + 1));
       return { id: String(p.user_id), name: String(p.name || "Игрок " + p.user_id), pet: p.pet, key: v.key, text: away ? "В бегах с " + dateOf(st, st.runaway.day) : v.text, fed: fed, attn: attn };
@@ -909,7 +925,7 @@
     }
     var pause = this.$("pause"); if (pause) pause.textContent = s.pausedAt ? "Дальше" : "Пауза";
 
-    var v = view(s), key = this.preview || v.key;
+    var v = view(s, this.clock.slot(s)), key = this.preview || v.key;
     var img = this.$("petimg"), want = sprite(s.pet, key);
     if (img.getAttribute("src") !== want) img.setAttribute("src", want);
     img.className = key === "runaway" ? "scene" : "";
@@ -976,7 +992,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.13" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.14" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
