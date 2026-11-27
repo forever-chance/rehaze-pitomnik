@@ -411,6 +411,8 @@
     ".half p { margin: 0; } .half .group { color: var(--ink); margin-top: 4px; } .half .group::before { display: none; }",
     ".result:empty { display: none; }",
     ".half ul.notes { margin: 0; padding-left: 16px; color: var(--ink); }",
+    ".half details > summary { font: 500 13px/1.4 var(--body); text-transform: none; letter-spacing: 0; color: var(--muted); margin-top: 2px; }",
+    ".half details[open] > summary { margin-bottom: 4px; } .half details p + p { margin-top: 6px; }",
     ".common { font-size: 13px; line-height: 1.4; color: var(--ink); border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }",
     ".common p { margin: 0; }",
     "@media (max-width: 340px) { .duo { grid-template-columns: 1fr; } }",
@@ -424,7 +426,7 @@
     ".others img.scene { object-fit: cover; }",
     ".others a { color: var(--ink); font-weight: 600; font-size: 13px; text-decoration: none; overflow-wrap: anywhere; }",
     ".others .pet { color: var(--muted); } .others small { color: var(--ink); font-size: 11.5px; }",
-    ".others .bars { display: flex; gap: 6px; justify-content: center; margin-top: auto; padding-top: 5px; } .others .meter i { width: 11px; }",
+    ".others .bars { display: flex; gap: 14px; justify-content: center; margin-top: auto; padding-top: 5px; } .others .meter { gap: 2px; } .others .meter i { width: 8px; }",
     "@media (max-width: 330px) { .others { grid-template-columns: repeat(2, minmax(0, 1fr)); } }",
     "label { font-weight: 500; }",
     "input[type='text'] { display: block; width: 100%; margin: 0; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: 14px/1.4 var(--body); color: var(--ink); background: #fff; }",
@@ -508,18 +510,18 @@
       (debug
         ? "<li><code>MYS</code> сообщение во флуде — на 1 день</li><li><code>ZAY</code> заявка в «нужных» — на 2 дня</li><li><code>PST</code> игровой пост — на 3 дня</li>"
         : "<li>сообщение во флуде — на 1 день</li><li>заявка в «нужных» — на 2 дня</li><li>игровой пост — на 3 дня</li>") +
-      "</ul>" +
+      "</ul><details><summary>Пояснения</summary>" +
       "<p>Кормим только сегодняшними или вчерашними сообщениями и постами, иначе у зверика начнется несварение, и два дня он пробудет на щадящей диете из мыслей.</p>" +
       "<p>Одна кормежка — одна ссылка, второй раз она не сработает.</p>" +
       "<p>После 10 мыслей подряд зверику приедается однообразная еда и он захочет чего-нибудь другого.</p>" +
-      "<p>Дважды не поевший зверик сбегает и приманивается обратно только постами.</p></div>" +
+      "<p>Дважды не поевший зверик сбегает и приманивается обратно только постами.</p></details></div>" +
       '<div class="half attn"><button type="button" class="attn" data-id="scratch">Погладить</button>' +
       '<p class="group">Что не дает зверю заскучать:</p><ul class="notes tight attn">' +
       "<li>поглаживание — на 1 день</li>" +
       (debug ? "<li><code>IGR</code> сообщение в разделе игр и интерактивов — на 2 дня</li>" : "<li>сообщение в разделе игр и интерактивов — на 2 дня</li>") +
-      "</ul>" +
+      "</ul><details><summary>Пояснения</summary>" +
       "<p>Если ссылка на сообщение в играх старее сегодняшней или вчерашней, зверик обижается и отворачивается на один день, отказываясь от знаков внимания и еды, но прогресс на этот день сохраняется.</p>" +
-      "<p>Оставленный без внимания зверик огорчается и сбегает, а потом приманивается только на самое вкусное — пост.</p></div>" +
+      "<p>Оставленный без внимания зверик огорчается и сбегает, а потом приманивается только на самое вкусное — пост.</p></details></div>" +
       "</div>" +
       '<div class="common"><p>Принимаются только свои сообщения, каждое один раз.</p>' +
       "<p>31 декабря ваш питомец нарядится и в знак благодарности принесет вам гостинец, а его изображение увековечится у вас в иконках.</p>" +
@@ -811,7 +813,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.5" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.6" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
