@@ -1,0 +1,573 @@
+/*!
+ * Питомник — рождественский тамагочи для rehaze.ru (тестовая сборка).
+ *
+ * Подключение: одна строка в «HTML низ» форума:
+ *   <script src="https://cdn.jsdelivr.net/gh/forever-chance/rehaze-pitomnik@<версия>/pitomnik.js"></script>
+ * Виджет появляется в любом посте, где написана метка:
+ *   {{pitomnik:minutes}}  одна минута = одни сутки (отладка)
+ *   {{pitomnik:days}}     сутки по Москве, как в игре
+ *
+ * Всё рисуется внутри Shadow DOM, поэтому стили форума виджет не трогают и наоборот.
+ * Состояние хранится в личном хранилище форума (api.php storage), у каждого игрока своё.
+ */
+(function () {
+  "use strict";
+  if (window.__pitomnikLoaded) return;
+  window.__pitomnikLoaded = true;
+
+  var SCRIPT = document.currentScript;
+  var BASE = SCRIPT && SCRIPT.src ? SCRIPT.src.replace(/[^/?#]*([?#].*)?$/, "") : "./";
+  var MARK = /\{\{\s*pitomnik\s*:\s*(minutes|days)\s*\}\}/i;
+
+  /* ---------- Настройки игры ---------- */
+  var LAST_DAY = 31;
+  var MINUTE_DAY_MS = 60000;
+  var MSK_OFFSET_MS = 3 * 3600000; // Москва: UTC+3 круглый год
+  var CODES = { mys: "thought", zay: "claim", pst: "post", igr: "play" };
+  var STALE = "old";
+  var FOOD = {
+    thought: { label: "мысль", days: 1 },
+    claim: { label: "заявка", days: 2 },
+    post: { label: "игровой пост", days: 3 }
+  };
+  var PETS = {
+    cat: {
+      name: "Йольский кот", petted: "Мурчит и щурится", playing: "Гоняет клубок",
+      idle: { normal: "Чинно сидит в шарфе", idle1: "Проверяет носки: у кого нет обновок", idle2: "Сбивает шар с ёлки", idle3: "Сидит в коробке у свечки" },
+      short: { idle1: "носки", idle2: "ёлка", idle3: "коробка" }, shift: 0
+    },
+    yeti: {
+      name: "Йети", petted: "Жмурится от удовольствия", playing: "Подкидывает снежок",
+      idle: { normal: "Стоит и улыбается клыками", idle1: "Любуется своим следом", idle2: "Лепит снеговика, похожего на себя", idle3: "Ловит снежинки языком" },
+      short: { idle1: "след", idle2: "снеговик", idle3: "снежинки" }, shift: 2
+    },
+    haber: {
+      name: "Хабергайс", petted: "Жмурится и звенит колокольчиком", playing: "Играет с бумажным фонариком",
+      idle: { normal: "Стоит и позвякивает колокольчиком", idle1: "Ухает на луну с забора", idle2: "Щёлкает челюстью, как кастаньетами", idle3: "Жуёт овёс из снопа" },
+      short: { idle1: "луна", idle2: "челюсть", idle3: "овёс" }, shift: 1
+    },
+    pig: {
+      name: "Золотой поросёнок", petted: "Хрюкает от удовольствия", playing: "Катает грецкий орех",
+      idle: { normal: "Стоит и позвякивает колокольчиком", idle1: "Любуется своим отражением на стене", idle2: "Пересчитывает карповую чешую, как монетки", idle3: "Валяется в снегу и оставляет золотой отпечаток" },
+      short: { idle1: "отражение", idle2: "чешуя", idle3: "снег" }, shift: 3
+    }
+  };
+  var KEYS = ["normal", "hungry", "lonely", "petted", "playing", "full", "bored", "sick", "sulk", "idle1", "idle2", "idle3", "final", "runaway"];
+  var LABELS = { normal: "обычный", hungry: "голоден", lonely: "одинок", petted: "почёсан", playing: "играет", full: "не лезет", bored: "скучает", sick: "болеет", sulk: "обиделся", final: "финал", runaway: "побег" };
+
+  /* ---------- Мелочи ---------- */
+  function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+  function esc(t) { return String(t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function hash(str) { // cyrb53: короткий отпечаток текста, чтобы помнить «уже съеденное»
+    var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (var i = 0; i < str.length; i++) { var ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+  function mskDayIndex(t) { return Math.floor((t + MSK_OFFSET_MS) / 86400000); }
+  function sprite(pet, key) { return BASE + "sprites/" + pet + "/" + key + ".webp"; }
+
+  /* ---------- Хранилище ---------- */
+  var Store = {
+    key: function (mode) { return "pitomnik_" + mode + "_v1"; },
+    onForum: function () { return typeof window.ForumAPITicket === "string" && window.UserID > 1; },
+    load: function (mode) {
+      var k = this.key(mode);
+      if (!this.onForum()) {
+        try { return Promise.resolve(JSON.parse(localStorage.getItem(k) || "null")); } catch (e) { return Promise.resolve(null); }
+      }
+      return fetch("/api.php?method=storage.get&key=" + encodeURIComponent(k), { credentials: "same-origin" })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          var raw = j && j.response && j.response.storage && j.response.storage.data && j.response.storage.data[k];
+          return raw ? JSON.parse(raw) : null;
+        })
+        .catch(function () { return null; });
+    },
+    save: function (mode, data) {
+      var k = this.key(mode), v = JSON.stringify(data);
+      if (!this.onForum()) { try { localStorage.setItem(k, v); } catch (e) { /* нет хранилища: живём в памяти */ } return Promise.resolve(true); }
+      var body = new URLSearchParams({ method: "storage.set", token: window.ForumAPITicket, key: k, value: v });
+      return fetch("/api.php", { method: "POST", body: body, credentials: "same-origin" })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { return !!(j && j.response); })
+        .catch(function () { return false; });
+    },
+    remove: function (mode) {
+      var k = this.key(mode);
+      if (!this.onForum()) { try { localStorage.removeItem(k); } catch (e) { /* ок */ } return Promise.resolve(true); }
+      var body = new URLSearchParams({ method: "storage.delete", token: window.ForumAPITicket, key: k });
+      return fetch("/api.php", { method: "POST", body: body, credentials: "same-origin" }).then(function () { return true; }).catch(function () { return false; });
+    }
+  };
+
+  /* ---------- Часы: минуты или сутки по МСК ---------- */
+  function Clock(mode) { this.mode = mode; }
+  Clock.prototype.day = function (s) {
+    if (this.mode === "days") return Math.min(LAST_DAY, mskDayIndex(Date.now()) - s.adoptDay + 1);
+    var elapsed = (s.pausedAt || Date.now()) - s.start;
+    return Math.min(LAST_DAY, Math.floor(elapsed / MINUTE_DAY_MS) + 1);
+  };
+  Clock.prototype.msLeft = function (s) {
+    if (this.mode === "days") { var now = Date.now(); return (mskDayIndex(now) + 1) * 86400000 - MSK_OFFSET_MS - now; }
+    var elapsed = (s.pausedAt || Date.now()) - s.start;
+    return MINUTE_DAY_MS - (elapsed % MINUTE_DAY_MS);
+  };
+  Clock.prototype.dateLabel = function (s) {
+    var d;
+    if (this.mode === "days") {
+      d = new Date((s.adoptDay + s.day - 1) * 86400000);
+      return cap(d.toLocaleDateString("ru-RU", { weekday: "short", day: "numeric", month: "long", timeZone: "UTC" }));
+    }
+    d = new Date(Date.UTC(2026, 11, s.day));
+    return cap(d.toLocaleDateString("ru-RU", { weekday: "short", day: "numeric", month: "long", timeZone: "UTC" }));
+  };
+
+  /* ---------- Правила ---------- */
+  function newPet(key, mode) {
+    var s = {
+      pet: key, day: 1, fedUntil: 0, attnUntil: 1, streak: 0, bored: false, sick: null, runaway: null,
+      reaction: null, staleGames: 0, sulkDay: null, eaten: [], log: [],
+      start: Date.now(), pausedAt: null, adoptDay: mskDayIndex(Date.now())
+    };
+    say(s, "Зверь заведён в питомнике и ждёт первую кормёжку.", "");
+    return s;
+  }
+  function say(s, text, tone) { s.log.push({ day: s.day, text: text, tone: tone || "" }); if (s.log.length > 60) s.log.splice(0, s.log.length - 60); return { text: text, tone: tone || "" }; }
+  function hungerDay(s) { return s.day - s.fedUntil; }
+  function lonelyDay(s) { return s.day - s.attnUntil; }
+  function isFinal(s) { return s.day >= LAST_DAY && !s.runaway; }
+  function result(ok, r) { r.ok = ok; return r; }
+
+  function nextDay(s, quiet) {
+    if (s.day >= LAST_DAY) return;
+    s.day += 1;
+    s.reaction = null;
+    var log = quiet ? function () {} : function (t, tone) { say(s, t, tone); };
+    if (s.sulkDay === s.day - 1) {
+      s.fedUntil += 1; s.attnUntil += 1; s.sulkDay = null;
+      log("Обида прошла. День обиды не засчитан ни голоду, ни скуке.", "");
+    }
+    if (s.sick && s.day >= s.sick.since + 2) {
+      if (s.sick.thought && s.sick.scratch) { s.sick = null; log("Диета закончилась, зверь здоров.", "good"); }
+      else if (s.day === s.sick.since + 2) log("Двое суток прошли, но за диету не было мысли или почёсывания. Зверь всё ещё болеет.", "warn");
+    }
+    if (!s.runaway) {
+      var h = hungerDay(s), l = lonelyDay(s);
+      if (h >= 3 || l >= 3) {
+        s.runaway = { day: s.day }; s.sick = null;
+        say(s, "Зверь сбежал от " + (h >= 3 ? "голода" : "одиночества") + ". Приманить можно только игровым постом.", "bad");
+      } else {
+        if (h >= 1) log("Голоден " + h + "-й день из двух.", "warn");
+        if (l >= 1) log("Скучает без внимания " + l + "-й день из двух.", "warn");
+      }
+    }
+    if (s.day === LAST_DAY) {
+      if (s.runaway) say(s, "31-й день: зверь в бегах, подарка не будет.", "bad");
+      else say(s, "31-й день: зверь вырос, нарядился и принёс подарок.", "good");
+    }
+  }
+
+  function feed(s, type, stale) {
+    var f = FOOD[type];
+    if (isFinal(s)) return result(false, say(s, "Финал: зверь уже принёс подарок.", ""));
+    if (s.runaway) {
+      if (type === "post" && !stale) {
+        s.runaway = null; s.fedUntil = s.day; s.attnUntil = Math.max(s.attnUntil, s.day); s.streak = 0; s.bored = false; s.reaction = "returned";
+        var r = say(s, "Беглец пришёл на запах игрового поста и вернулся. Сыт на сегодня.", "good");
+        if (s.day === LAST_DAY) say(s, "Успел к финалу: зверь нарядился и принёс подарок.", "good");
+        return result(true, r);
+      }
+      return result(false, say(s, "Беглеца приманивает только свежий игровой пост.", "warn"));
+    }
+    if (s.sulkDay === s.day) return result(false, say(s, "Сидит спиной: обижен до полуночи и от еды отворачивается.", "warn"));
+    if (s.fedUntil >= s.day) { s.reaction = "full"; return result(false, say(s, "Не лезет: сыт по " + s.fedUntil + "-й день.", "warn")); }
+    if (stale) {
+      if (!s.sick) { s.sick = { since: s.day, thought: false, scratch: false }; s.reaction = null; return result(true, say(s, "Несвежая еда (" + f.label + "): несварение. Двое суток диеты, кормить только мыслями.", "bad")); }
+      return result(false, say(s, "Несвежая еда не кормит, а зверь и так болеет.", "warn"));
+    }
+    if (s.sick && type !== "thought") return result(false, say(s, cap(f.label) + " не лезет: диета, только мысли.", "warn"));
+    if (type === "thought" && s.bored && !s.sick) { s.reaction = "bored"; return result(false, say(s, "Мысли надоели. Нужна заявка или игровой пост.", "warn")); }
+    s.fedUntil = Math.min(LAST_DAY, s.day + f.days - 1);
+    s.reaction = null;
+    var msg = "Съел: " + f.label + ". Сыт по " + s.fedUntil + "-й день.";
+    if (type === "thought") {
+      s.streak += 1;
+      if (s.sick) s.sick.thought = true;
+      if (s.streak >= 10 && !s.bored) { s.bored = true; msg += s.sick ? " Это десятая мысль подряд: на диете он её съел, но после диеты попросит посущественнее." : " Это десятая мысль подряд, зверь заскучал."; }
+      else if (s.bored && s.sick) msg += " Мысли надоели, но на диете он их ест.";
+    } else { s.streak = 0; s.bored = false; }
+    return result(true, say(s, msg, "good"));
+  }
+
+  function play(s, stale) {
+    if (isFinal(s)) return result(false, say(s, "Финал: зверь уже принёс подарок.", ""));
+    if (s.runaway) return result(false, say(s, "Играть не с кем: зверь в бегах.", "warn"));
+    if (stale) {
+      s.staleGames += 1; s.reaction = null;
+      if (s.staleGames >= 2) {
+        s.runaway = { day: s.day }; s.sulkDay = null; s.sick = null;
+        return result(true, say(s, "Вторая просроченная игра: зверь обиделся окончательно и сбежал. Приманить можно только игровым постом.", "bad"));
+      }
+      s.sulkDay = s.day;
+      return result(true, say(s, "Игра просрочена: зверь обиделся и до полуночи сидит спиной. Этот день не засчитается ни голоду, ни скуке.", "bad"));
+    }
+    if (s.sulkDay === s.day) return result(false, say(s, "Сидит спиной: обижен до полуночи и играть не хочет.", "warn"));
+    s.attnUntil = Math.max(s.attnUntil, Math.min(LAST_DAY, s.day + 1));
+    s.reaction = "playing";
+    return result(true, say(s, "Поиграли. Внимания хватит по " + s.attnUntil + "-й день.", "good"));
+  }
+
+  function scratch(s) {
+    if (isFinal(s)) return say(s, "Финал: зверь уже принёс подарок.", "");
+    if (s.runaway) return say(s, "Чесать некого: зверь в бегах.", "warn");
+    if (s.sulkDay === s.day) return say(s, "Сидит спиной: обижен до полуночи и чесать себя не даёт.", "warn");
+    s.attnUntil = Math.max(s.attnUntil, s.day);
+    s.reaction = "petted";
+    if (s.sick) s.sick.scratch = true;
+    return say(s, "Почёсан. Внимания хватит по " + s.attnUntil + "-й день.", "good");
+  }
+
+  function receive(s, raw) {
+    var text = raw.trim().replace(/\s+/g, " ");
+    if (!text) return { text: "Вставь текст с меткой.", tone: "warn" };
+    var low = text.toLowerCase();
+    var found = Object.keys(CODES).filter(function (c) { return low.indexOf(c) !== -1; });
+    if (found.length === 0) return { text: "В тексте нет метки: MYS, ZAY, PST или IGR.", tone: "warn" };
+    if (found.length > 1) return { text: "Меток несколько (" + found.join(", ").toUpperCase() + "), оставь одну.", tone: "warn" };
+    var h = hash(low);
+    if (s.eaten.indexOf(h) !== -1) return { text: "Этот текст уже был: один текст работает один раз.", tone: "warn" };
+    var type = CODES[found[0]];
+    var stale = low.indexOf(STALE) !== -1;
+    var r = type === "play" ? play(s, stale) : feed(s, type, stale);
+    if (r.ok) { s.eaten.push(h); if (s.eaten.length > 300) s.eaten.splice(0, s.eaten.length - 300); }
+    return r;
+  }
+
+  function view(s) {
+    var P = PETS[s.pet];
+    if (isFinal(s)) return { key: "final", text: "Вырос, нарядился и принёс подарок. Здесь будет сообщение с подарком." };
+    if (s.runaway) return { key: "runaway", text: "В бегах с " + s.runaway.day + "-го дня. Приманить можно только игровым постом." };
+    if (s.sulkDay === s.day) return { key: "sulk", text: "Обиделся на просроченную игру и до полуночи сидит спиной" };
+    if (s.reaction === "petted") return { key: "petted", text: P.petted };
+    if (s.reaction === "playing") return { key: "playing", text: P.playing };
+    if (s.reaction === "full") return { key: "full", text: "Больше не лезет" };
+    if (s.reaction === "bored") return { key: "bored", text: "Мысли надоели, хочет заявку или пост" };
+    if (s.reaction === "returned") return { key: "normal", text: "Вернулся и доедает пост в теме" };
+    if (s.sick) return { key: "sick", text: "Несварение. Диета: только мысли" };
+    var h = hungerDay(s), l = lonelyDay(s);
+    if (h >= 1) return { key: "hungry", text: s.log.length === 1 ? "Ждёт первую кормёжку" : "Грустит у пустой миски, " + h + "-й день" };
+    if (l >= 1) return { key: "lonely", text: "Скучает по хозяину, " + l + "-й день" };
+    if (s.bored) return { key: "bored", text: "Мысли надоели, хочет заявку или пост" };
+    var idle = ["normal", "idle1", "idle2", "idle3"][(s.day + P.shift) % 4];
+    return { key: idle, text: P.idle[idle] };
+  }
+
+  /* ---------- Оформление ---------- */
+  var CSS = [
+    ":host { all: initial; display: block; container-type: inline-size; margin: 12px 0;",
+    "  --paper: #f3ebe1; --stage: #fcf1e5; --ink: #2b1e25; --muted: #6c5a60; --line: #e2d3c3;",
+    "  --crimson: #8f2235; --pine: #2f5243; --gold: #a8792a; --good: #2f6b4a; --warn: #9a5f0f; --bad: #a3283a;",
+    "  --display: 'Unbounded', 'Arial Black', system-ui, sans-serif; --body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; }",
+    "* { box-sizing: border-box; }",
+    ".wrap { background: var(--paper); color: var(--ink); font: 15px/1.5 var(--body); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 16px; text-align: left; }",
+    "header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 20px; }",
+    "h1 { font: 700 20px/1.2 var(--display); margin: 0; color: var(--ink); }",
+    "h2 { font: 500 13px/1.3 var(--display); margin: 0; letter-spacing: .02em; text-transform: uppercase; color: var(--pine); }",
+    ".sub { margin: 4px 0 0; color: var(--muted); font-size: 14px; }",
+    ".seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 18px; background: #fff8; padding: 3px; gap: 3px; }",
+    ".seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 999px; font: 500 13px var(--body); color: var(--muted); cursor: pointer; }",
+    ".seg button[aria-pressed='true'] { background: var(--crimson); color: #fff; }",
+    ".grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px; align-items: start; }",
+    "@container (max-width: 760px) { .grid { grid-template-columns: 1fr; } }",
+    ".col { display: flex; flex-direction: column; gap: 16px; }",
+    ".card { background: #fffaf4; border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }",
+    ".when { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }",
+    ".date { font: 500 15px var(--display); }",
+    ".clock { display: flex; align-items: center; gap: 8px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 14px; }",
+    ".stage { position: relative; aspect-ratio: 1; background: var(--stage); border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }",
+    ".stage::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 7%; background: linear-gradient(#efe1d200, #efe1d2); pointer-events: none; }",
+    ".stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; max-width: none; border: 0; }",
+    ".stage img.scene { object-fit: cover; }",
+    ".caption { font-size: 15px; font-weight: 500; min-height: 1.5em; }",
+    ".preview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: #f4e6d4; border-radius: 8px; padding: 8px 10px; font-size: 14px; }",
+    ".preview[hidden] { display: none; }",
+    ".stats { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: center; margin: 0; }",
+    ".stats dt { color: var(--muted); font-size: 14px; }",
+    ".stats dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }",
+    ".pill { font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: #efe5d8; color: var(--ink); }",
+    ".pill.good { background: #dcebdf; color: var(--good); } .pill.warn { background: #f6e5c8; color: var(--warn); } .pill.bad { background: #f6dade; color: var(--bad); }",
+    ".meter { display: inline-flex; gap: 3px; } .meter i { width: 14px; height: 8px; border-radius: 2px; background: var(--line); } .meter i.on { background: var(--pine); }",
+    "label { font-weight: 500; }",
+    "textarea { width: 100%; min-height: 80px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 14px/1.4 var(--body); color: var(--ink); background: #fff; }",
+    ".row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }",
+    "button { font: 500 14px var(--body); cursor: pointer; border-radius: 8px; padding: 8px 12px; border: 1px solid var(--line); background: #fff; color: var(--ink); line-height: 1.2; }",
+    "button.primary { background: var(--crimson); border-color: var(--crimson); color: #fff; }",
+    "button.pine { background: var(--pine); border-color: var(--pine); color: #fff; }",
+    "button.chip { padding: 4px 10px; border-radius: 999px; font-size: 13px; background: #f7efe5; }",
+    "button.danger { color: var(--bad); }",
+    "button:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }",
+    ".legend { font-size: 13px; color: var(--muted); margin: 0; }",
+    "code { font: 600 13px ui-monospace, Menlo, monospace; background: #f1e4d4; padding: 0 4px; border-radius: 4px; color: var(--ink); }",
+    ".result { font-size: 14px; min-height: 1.4em; margin: 0; font-weight: 500; }",
+    ".result.good { color: var(--good); } .result.warn { color: var(--warn); } .result.bad { color: var(--bad); }",
+    ".log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow: auto; }",
+    ".log li { display: grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 6px 10px; border-left: 3px solid var(--line); background: #fff; border-radius: 0 6px 6px 0; font-size: 14px; }",
+    ".log li.good { border-color: var(--good); } .log li.warn { border-color: var(--warn); } .log li.bad { border-color: var(--bad); }",
+    ".log time { color: var(--muted); font-variant-numeric: tabular-nums; }",
+    "details > summary { cursor: pointer; font: 500 13px/1.3 var(--display); letter-spacing: .02em; text-transform: uppercase; color: var(--pine); }",
+    ".gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }",
+    ".gallery button { padding: 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--stage); }",
+    ".gallery img { width: 100%; aspect-ratio: 1; object-fit: contain; max-width: none; border: 0; }",
+    ".gallery span { font-size: 12px; color: var(--muted); }",
+    ".gallery button[aria-pressed='true'] { border-color: var(--crimson); box-shadow: 0 0 0 1px var(--crimson); }",
+    ".notes { font-size: 13px; color: var(--muted); margin: 10px 0 0; padding-left: 18px; }",
+    ".msg { padding: 20px; text-align: center; color: var(--muted); }",
+    ".saving { font-size: 12px; color: var(--muted); }"
+  ].join("\n");
+
+  function ensureFonts() {
+    if (document.getElementById("pitomnik-fonts")) return;
+    var l = document.createElement("link");
+    l.id = "pitomnik-fonts"; l.rel = "stylesheet";
+    l.href = "https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap";
+    document.head.appendChild(l);
+  }
+
+  function template(mode) {
+    var debug = mode === "minutes";
+    var pets = Object.keys(PETS).map(function (k) { return '<button type="button" data-pet="' + k + '" aria-pressed="false">' + PETS[k].name + "</button>"; }).join("");
+    return '<div class="wrap">' +
+      "<header><div><h1>Питомник · " + (debug ? "тест, минуты" : "тест, сутки") + "</h1>" +
+      '<p class="sub">' + (debug ? "Одна минута здесь равна одному дню, весь цикл проходит за 31 минуту." : "Сутки меняются в полночь по Москве, весь цикл длится 31 день.") + "</p></div>" +
+      '<div class="seg" role="group" aria-label="Зверь">' + pets + "</div></header>" +
+      '<div class="grid"><section class="card">' +
+      '<div class="when"><div class="date" data-id="date"></div><div class="clock"><span data-id="countdown"></span>' + (debug ? '<button type="button" data-id="pause">Пауза</button>' : "") + "</div></div>" +
+      '<div class="stage"><img data-id="petimg" alt=""></div>' +
+      '<div class="caption" data-id="caption"></div>' +
+      '<div class="preview" data-id="preview" hidden><span data-id="previewText"></span><button type="button" data-id="previewClose">Вернуться к игре</button></div>' +
+      "</section><div class=\"col\">" +
+      '<section class="card"><h2>Показатели</h2><dl class="stats" data-id="stats"></dl></section>' +
+      '<section class="card"><h2>Ссылкоприёмник</h2><form data-id="recv" class="col" style="gap:10px">' +
+      '<label>Текст вместо ссылки<textarea data-id="text" placeholder="Любой текст с меткой внутри, например: фываMYSолдж"></textarea></label>' +
+      '<div class="row"><span class="legend">Примеры:</span>' +
+      '<button type="button" class="chip" data-sample="mys">мысль</button><button type="button" class="chip" data-sample="zay">заявка</button>' +
+      '<button type="button" class="chip" data-sample="pst">пост</button><button type="button" class="chip" data-sample="igr">игра</button>' +
+      '<button type="button" class="chip" data-sample="pst" data-old="1">несвежий пост</button><button type="button" class="chip" data-sample="igr" data-old="1">просроченная игра</button></div>' +
+      '<div class="row"><button type="submit" class="primary">Отдать зверю</button><button type="button" class="pine" data-id="scratch">Почесать</button><span class="saving" data-id="saving"></span></div>' +
+      '<p class="result" data-id="result" role="status"></p>' +
+      '<p class="legend">Метки в любом регистре, где угодно в тексте: <code>MYS</code> мысль, <code>ZAY</code> заявка, <code>PST</code> игровой пост, <code>IGR</code> игра. <code>OLD</code> делает еду несвежей, а игру просроченной. Один и тот же текст второй раз не принимается.</p>' +
+      "</form></section>" +
+      '<section class="card"><h2>Управление</h2><div class="row">' +
+      (debug ? '<button type="button" data-id="skip">Пропустить день</button><button type="button" data-id="auto">Идеальный уход до 31-го</button>' : "") +
+      '<button type="button" class="danger" data-id="reset">Завести заново</button></div></section>' +
+      "</div></div>" +
+      '<section class="card"><h2>Журнал</h2><ol class="log" data-id="log"></ol></section>' +
+      '<section class="card"><details><summary>Все картинки зверя</summary><div class="gallery" data-id="gallery"></div></details></section>' +
+      '<section class="card"><details><summary>Что в тесте додумано</summary><ul class="notes">' +
+      "<li>Новый зверь сразу ждёт первую кормёжку, внимание в день заведения уже засчитано.</li>" +
+      "<li>Вернувшийся беглец получает сытость и внимание на один день.</li>" +
+      "<li>Если за двое суток диеты не было мысли и почёсывания, болезнь тянется, пока они не появятся.</li>" +
+      "<li>Вторая просроченная игра считается за весь цикл, а не за неделю.</li>" +
+      "<li>На диете мысли кормят даже заскучавшего зверя, иначе ему нечего есть.</li>" +
+      (debug ? "<li>Время идёт и при закрытой странице: вернёшься через десять минут, пройдёт десять дней.</li>" : "<li>Первый день — день, когда зверь заведён, даты в тесте настоящие, а не декабрьские.</li>") +
+      "<li>Прогресс хранится в личном хранилище форума: у каждого игрока свой, виден с любого устройства.</li>" +
+      "</ul></details></section></div>";
+  }
+
+  /* ---------- Один виджет ---------- */
+  function Widget(host, mode) {
+    this.mode = mode;
+    this.clock = new Clock(mode);
+    this.root = host.attachShadow({ mode: "open" });
+    this.preview = null;
+    this.data = null;
+    this.saveTimer = null;
+    var style = document.createElement("style");
+    style.textContent = CSS;
+    this.root.appendChild(style);
+    var box = document.createElement("div");
+    this.root.appendChild(box);
+    this.box = box;
+    if (window.UserID === 1) { box.innerHTML = '<div class="wrap"><p class="msg">Войди на форум, чтобы завести зверя.</p></div>'; return; }
+    box.innerHTML = '<div class="wrap"><p class="msg">Питомник просыпается…</p></div>';
+    var self = this;
+    Store.load(mode).then(function (d) {
+      self.data = (d && d.v === 1 && d.pets) ? d : { v: 1, active: "cat", pets: {} };
+      if (!PETS[self.data.active]) self.data.active = "cat";
+      box.innerHTML = template(mode);
+      self.bind();
+      self.tick();
+      self.buildGallery();
+      self.render();
+      setInterval(function () { self.tick(); }, 1000);
+    });
+  }
+  Widget.prototype.$ = function (id) { return this.root.querySelector('[data-id="' + id + '"]'); };
+  Widget.prototype.state = function () {
+    var k = this.data.active;
+    if (!this.data.pets[k]) { this.data.pets[k] = newPet(k, this.mode); this.queueSave(); }
+    return this.data.pets[k];
+  };
+  Widget.prototype.queueSave = function () {
+    var self = this;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(function () {
+      var el = self.$("saving"); if (el) el.textContent = "сохраняю…";
+      Store.save(self.mode, self.data).then(function (ok) { if (el) el.textContent = ok ? "" : "не сохранилось, попробую при следующем действии"; });
+    }, 400);
+  };
+  Widget.prototype.tick = function () {
+    var changed = false, self = this;
+    Object.keys(this.data.pets).forEach(function (k) {
+      var s = self.data.pets[k], target = self.clock.day(s);
+      while (s.day < target) { nextDay(s); changed = true; }
+    });
+    if (changed) this.queueSave();
+    if (this.box.querySelector(".grid")) this.render();
+  };
+  Widget.prototype.showResult = function (r) { var el = this.$("result"); el.textContent = r.text; el.className = "result " + (r.tone || ""); };
+  Widget.prototype.sample = function (code, old) {
+    var abc = "абвгдеёжзийклмнопрстуфхцчшщыэюя";
+    var rnd = function (n) { var s = ""; for (var i = 0; i < n; i++) s += abc[Math.floor(Math.random() * abc.length)]; return s; };
+    return rnd(8 + Math.floor(Math.random() * 10)) + code.toUpperCase() + rnd(6) + (old ? "OLD" : "") + rnd(8);
+  };
+  Widget.prototype.bind = function () {
+    var self = this;
+    this.root.querySelectorAll(".seg button").forEach(function (b) {
+      b.addEventListener("click", function () { self.data.active = b.dataset.pet; self.preview = null; self.showResult({ text: "" }); self.state(); self.queueSave(); self.buildGallery(); self.render(); });
+    });
+    this.$("recv").addEventListener("submit", function (e) {
+      e.preventDefault();
+      self.tick();
+      var r = receive(self.state(), self.$("text").value);
+      self.showResult(r);
+      if (r.ok) self.$("text").value = "";
+      self.preview = null; self.queueSave(); self.render();
+    });
+    this.root.querySelectorAll("[data-sample]").forEach(function (b) {
+      b.addEventListener("click", function () { self.$("text").value = self.sample(b.dataset.sample, b.dataset.old); self.$("text").focus(); });
+    });
+    this.$("scratch").addEventListener("click", function () { self.tick(); self.showResult(scratch(self.state())); self.preview = null; self.queueSave(); self.render(); });
+    this.$("previewClose").addEventListener("click", function () { self.preview = null; self.render(); });
+    var reset = this.$("reset"), armed = false;
+    reset.addEventListener("click", function () {
+      if (!armed) { armed = true; reset.textContent = "Точно? Нажми ещё раз"; setTimeout(function () { armed = false; reset.textContent = "Завести заново"; }, 4000); return; }
+      armed = false; reset.textContent = "Завести заново";
+      self.data.pets[self.data.active] = newPet(self.data.active, self.mode);
+      self.preview = null; self.showResult({ text: "Зверь заведён заново.", tone: "" }); self.queueSave(); self.render();
+    });
+    if (this.mode !== "minutes") return;
+    this.$("pause").addEventListener("click", function () {
+      var s = self.state();
+      if (s.pausedAt) { s.start += Date.now() - s.pausedAt; s.pausedAt = null; } else s.pausedAt = Date.now();
+      self.queueSave(); self.render();
+    });
+    this.$("skip").addEventListener("click", function () {
+      var s = self.state();
+      if (s.day >= LAST_DAY) return;
+      var e = (s.pausedAt || Date.now()) - s.start;
+      s.start -= (Math.floor(e / MINUTE_DAY_MS) + 1) * MINUTE_DAY_MS - e;
+      self.tick();
+    });
+    this.$("auto").addEventListener("click", function () {
+      var s = self.state(), from = s.day;
+      if (s.runaway) feed(s, "post", false);
+      while (s.day < LAST_DAY) {
+        if (!s.sick && s.fedUntil < s.day) { s.fedUntil = Math.min(LAST_DAY, s.day + 2); s.streak = 0; s.bored = false; }
+        if (s.sick) { if (s.fedUntil < s.day) s.fedUntil = s.day; s.sick.thought = true; s.sick.scratch = true; }
+        s.sulkDay = null;
+        s.attnUntil = Math.max(s.attnUntil, s.day);
+        nextDay(s, true);
+      }
+      s.log.splice(s.log.length - 1, 0, { day: LAST_DAY, text: "Перемотка с " + from + "-го по 31-й день: пост раз в три дня и почёсывание каждый день.", tone: "" });
+      s.start = (s.pausedAt || Date.now()) - (LAST_DAY - 1) * MINUTE_DAY_MS;
+      self.showResult({ text: "Перемотано до 31-го дня.", tone: "" });
+      self.queueSave(); self.render();
+    });
+  };
+  Widget.prototype.buildGallery = function () {
+    var self = this, P = PETS[this.data.active];
+    var g = this.$("gallery");
+    g.innerHTML = KEYS.map(function (k) {
+      return '<button type="button" data-key="' + k + '"><img src="' + sprite(self.data.active, k) + '" alt="" loading="lazy"><span>' + (LABELS[k] || P.short[k]) + "</span></button>";
+    }).join("");
+    g.querySelectorAll("button").forEach(function (b) {
+      b.addEventListener("click", function () { self.preview = self.preview === b.dataset.key ? null : b.dataset.key; self.render(); });
+    });
+  };
+  Widget.prototype.render = function () {
+    var s = this.state(), P = PETS[s.pet], self = this;
+    this.$("date").textContent = this.clock.dateLabel(s) + " · день " + s.day + " из " + LAST_DAY;
+    var cd = this.$("countdown");
+    if (s.day >= LAST_DAY) cd.textContent = "Цикл закончился";
+    else if (s.pausedAt) cd.textContent = "Пауза";
+    else {
+      var sec = Math.ceil(this.clock.msLeft(s) / 1000);
+      var hh = Math.floor(sec / 3600), mm = Math.floor((sec % 3600) / 60), ss = sec % 60;
+      cd.textContent = "до следующего дня " + (hh ? hh + ":" + String(mm).padStart(2, "0") : mm) + ":" + String(ss).padStart(2, "0");
+    }
+    var pause = this.$("pause"); if (pause) pause.textContent = s.pausedAt ? "Дальше" : "Пауза";
+
+    var v = view(s), key = this.preview || v.key;
+    var img = this.$("petimg"), want = sprite(s.pet, key);
+    if (img.getAttribute("src") !== want) img.setAttribute("src", want);
+    img.className = key === "runaway" ? "scene" : "";
+    img.alt = P.name + ": " + (this.preview ? (LABELS[key] || P.short[key]) : v.text);
+    this.$("caption").textContent = v.text;
+    this.$("preview").hidden = !this.preview;
+    if (this.preview) this.$("previewText").textContent = "Просмотр картинки «" + (LABELS[this.preview] || P.short[this.preview]) + "»";
+
+    var h = hungerDay(s), l = lonelyDay(s), rows = [];
+    var meter = function (n, max) { var out = '<span class="meter" aria-hidden="true">'; for (var i = 0; i < max; i++) out += '<i class="' + (i < n ? "on" : "") + '"></i>'; return out + "</span>"; };
+    var pill = function (t, tone) { return '<span class="pill ' + (tone || "") + '">' + esc(t) + "</span>"; };
+    if (s.runaway) rows.push(["Где", pill("в бегах с " + s.runaway.day + "-го дня", "bad")]);
+    else {
+      rows.push(["Где", isFinal(s) ? pill("дома, с подарком", "good") : pill("дома", "good")]);
+      rows.push(["Сытость", h < 1 ? meter(s.fedUntil - s.day + 1, 3) + " сыт по " + s.fedUntil + "-й день" : pill("голоден " + h + "-й день из 2", h >= 2 ? "bad" : "warn")]);
+      rows.push(["Внимание", l < 1 ? meter(s.attnUntil - s.day + 1, 2) + " хватит по " + s.attnUntil + "-й день" : pill("скучает " + l + "-й день из 2", l >= 2 ? "bad" : "warn")]);
+    }
+    rows.push(["Просроченные игры", s.staleGames + " из 2 " + (s.sulkDay === s.day ? pill("обижен до полуночи", "bad") : "")]);
+    rows.push(["Мысли подряд", meter(s.streak, 10) + " " + s.streak + " из 10 " + (s.bored ? pill("скучает", "warn") : "")]);
+    rows.push(["Здоровье", s.sick ? pill("несварение с " + s.sick.since + "-го дня", "bad") + " мысль " + (s.sick.thought ? "была" : "нужна") + ", почёсывание " + (s.sick.scratch ? "было" : "нужно") : pill("здоров", "good")]);
+    this.$("stats").innerHTML = rows.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("");
+
+    this.$("log").innerHTML = s.log.slice().reverse().map(function (e) {
+      return '<li class="' + e.tone + '"><time>' + e.day + "-й день</time><span>" + esc(e.text) + "</span></li>";
+    }).join("");
+
+    this.root.querySelectorAll(".seg button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.pet === self.data.active)); });
+    this.root.querySelectorAll(".gallery button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.key === self.preview)); });
+  };
+
+  /* ---------- Поиск меток в постах ---------- */
+  function mount(el, mode) {
+    if (el.__pitomnik) return;
+    el.__pitomnik = true;
+    ensureFonts();
+    new Widget(el, mode);
+  }
+  function scan(root) {
+    root.querySelectorAll("[data-pitomnik]").forEach(function (el) { mount(el, el.getAttribute("data-pitomnik") === "days" ? "days" : "minutes"); });
+    var areas = root.querySelectorAll(".post-content");
+    if (!areas.length) areas = [root.body || root];
+    Array.prototype.forEach.call(areas, function (area) {
+      var walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT, null);
+      var hits = [], node;
+      while ((node = walker.nextNode())) if (MARK.test(node.nodeValue)) hits.push(node);
+      hits.forEach(function (n) {
+        var m = n.nodeValue.match(MARK);
+        var after = n.splitText(m.index);
+        after.nodeValue = after.nodeValue.slice(m[0].length);
+        var host = document.createElement("div");
+        host.className = "pitomnik-host";
+        n.parentNode.insertBefore(host, after);
+        mount(host, m[1].toLowerCase());
+      });
+    });
+  }
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.1.0" };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
+  else scan(document);
+})();
