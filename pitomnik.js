@@ -403,6 +403,10 @@
     ".lay-c .colx:first-child { max-width: 400px; width: 100%; justify-self: end; } .lay-c .colx:last-child { max-width: 400px; width: 100%; justify-self: start; container-type: inline-size; }",
     ".lay-c .others { grid-template-columns: repeat(2, minmax(0, 1fr)); }",
     ".lay-c .log { max-height: 720px; }",
+    ".othersbox.drag { resize: vertical; overflow: hidden; min-height: 120px; margin-top: 10px; padding-bottom: 2px; }",
+    ".othersbox.drag .others { margin-top: 0; }",
+    ".log li { background: rgba(255, 255, 255, .45); color: var(--muted); opacity: .75; filter: saturate(.45); transition: opacity .2s, filter .2s, background .2s; }",
+    ".log li:hover { background: #fff; color: var(--ink); opacity: 1; filter: none; }",
     "@container (min-width: 280px) { .lay-c .others { grid-template-columns: repeat(3, minmax(0, 1fr)); } }",
     "details > summary .count { color: var(--muted); font-family: var(--body); font-weight: 500; letter-spacing: 0; }",
     ".lay-2 { max-width: 824px; margin: 0 auto; } .lay-2 .cols { grid-template-columns: repeat(2, minmax(0, 400px)); gap: 24px; justify-content: center; }",
@@ -683,12 +687,53 @@
       el.open = !!ui[c[1]];
       setTimeout(function () {
         el.addEventListener("toggle", function () {
+          if (c[0] === "othersCut" && el.open) self.sizeOthers();
           if (ui[c[1]] === el.open) return;
           ui[c[1]] = el.open;
           self.queueSave();
         });
       }, 0);
     });
+  };
+  // Окно с соседями на компьютере: по умолчанию 15 зверей; игрок тянет уголок,
+  // окно прилипает к целым строкам, а число строк запоминается вместе со зверем
+  Widget.prototype.sizeOthers = function () {
+    var self = this, ob = this.root.querySelector(".othersbox.drag");
+    if (!ob || ob.offsetParent === null) return;
+    var ui = this.data.ui || (this.data.ui = {});
+    var rowBottoms = function () {
+      var top = ob.getBoundingClientRect().top, seen = {}, out = [];
+      ob.querySelectorAll(".others li").forEach(function (li) {
+        var r = li.getBoundingClientRect(), key = Math.round(r.top - top);
+        if (!seen[key]) { seen[key] = true; out.push(Math.ceil(r.bottom - top)); }
+        else out[out.length - 1] = Math.max(out[out.length - 1], Math.ceil(r.bottom - top));
+      });
+      return out;
+    };
+    var setRows = function (n) {
+      var b = rowBottoms();
+      if (!b.length) return;
+      n = Math.max(1, Math.min(n, b.length));
+      var h = b[n - 1] + 2;
+      self.autoH = h; ob.style.height = h + "px";
+      return n;
+    };
+    var perRow = Math.max(1, Math.round(ob.clientWidth / Math.max(1, (ob.querySelector(".others li") || ob).getBoundingClientRect().width + 8)));
+    setRows(ui.othersRows || Math.ceil(15 / perRow));
+    if (window.ResizeObserver && !ob.__watched) {
+      ob.__watched = true;
+      new ResizeObserver(function () {
+        var now = Math.round(ob.getBoundingClientRect().height);
+        if (!now || Math.abs(now - (self.autoH || 0)) < 3) return;
+        clearTimeout(self.dragSnap);
+        self.dragSnap = setTimeout(function () {
+          var b = rowBottoms(), n = 0;
+          while (n < b.length && b[n] <= now + 2) n++;
+          n = setRows(n || 1);
+          if (n && n !== ui.othersRows) { ui.othersRows = n; delete ui.othersH; self.queueSave(); }
+        }, 300);
+      }).observe(ob);
+    }
   };
   Widget.prototype.queuePush = function () {
     var self = this;
@@ -719,16 +764,18 @@
     if (sig === this.othersSig) return;
     this.othersSig = sig;
     if (!rows.length) { box.innerHTML = '<p class="legend">Пока больше никто зверя не завёл.</p>'; return; }
-    var total = rows.length, shown = this.othersAll ? rows : rows.slice(0, 12);
+    var canDrag = !!(window.matchMedia && window.matchMedia("(pointer: fine)").matches && window.CSS && typeof window.CSS.supports === "function" && window.CSS.supports("resize", "vertical"));
+    var total = rows.length, shown = canDrag || this.othersAll ? rows : rows.slice(0, 15);
     var cnt = this.$("othersCount"); if (cnt) cnt.textContent = total ? "(" + total + ")" : "";
-    box.innerHTML = '<ol class="others">' + shown.map(function (r) {
+    box.innerHTML = '<div class="othersbox' + (canDrag ? " drag" : "") + '"' + (canDrag ? ' title="Потяни за нижний правый уголок, чтобы показать больше или меньше"' : "") + '><ol class="others">' + shown.map(function (r) {
       return '<li><img src="' + sprite(r.pet, r.key) + '" alt="' + esc(PETS[r.pet].name) + '" loading="lazy"' + (r.key === "runaway" ? ' class="scene"' : "") + ">" +
         '<a href="/profile.php?id=' + encodeURIComponent(r.id) + '" target="_top">' + esc(r.name) + '</a><span class="pet">' + esc(PETS[r.pet].name) + "</span><small>" + esc(r.text) + "</small>" +
         '<div class="bars" title="Сытость и внимание">' + meter(r.fed, 3, "food") + meter(r.attn, 2, "attn") + "</div></li>";
-    }).join("") + "</ol>" +
-      (total > 12 ? '<button type="button" class="more" data-id="othersMore">' + (this.othersAll ? "Свернуть" : "Показать всех (" + total + ")") + "</button>" : "");
+    }).join("") + "</ol></div>" +
+      (!canDrag && total > 15 ? '<button type="button" class="more" data-id="othersMore">' + (this.othersAll ? "Свернуть" : "Показать всех (" + total + ")") + "</button>" : "");
     var more = box.querySelector('[data-id="othersMore"]');
     if (more) more.addEventListener("click", function () { self.othersAll = !self.othersAll; self.othersSig = null; self.renderOthers(); });
+    if (canDrag) this.sizeOthers();
   };
   Widget.prototype.$ = function (id) { return this.root.querySelector('[data-id="' + id + '"]'); };
   Widget.prototype.state = function () { return this.data.s; };
@@ -920,7 +967,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.4" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.6" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
