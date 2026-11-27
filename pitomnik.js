@@ -405,8 +405,9 @@
     ".lay-c .log { max-height: 720px; }",
     ".othersbox.drag { resize: vertical; overflow: hidden; min-height: 120px; margin-top: 10px; padding-bottom: 2px; }",
     ".othersbox.drag .others { margin-top: 0; }",
-    ".log li { background: rgba(255, 255, 255, .45); color: var(--muted); opacity: .75; filter: saturate(.45); transition: opacity .2s, filter .2s, background .2s; }",
-    ".log li:hover { background: #fff; color: var(--ink); opacity: 1; filter: none; }",
+    ".log li { background: rgba(255, 255, 255, .45); color: var(--muted); filter: saturate(.45); transition: filter .2s, background .2s, color .2s; }",
+    ".log li:hover, .log li:focus { background: #fff; color: var(--ink); filter: none; outline: none; }",
+    ".others li:focus { outline: none; }",
     "@container (min-width: 280px) { .lay-c .others { grid-template-columns: repeat(3, minmax(0, 1fr)); } }",
     "details > summary .count { color: var(--muted); font-family: var(--body); font-weight: 500; letter-spacing: 0; }",
     ".lay-2 { max-width: 824px; margin: 0 auto; } .lay-2 .cols { grid-template-columns: repeat(2, minmax(0, 400px)); gap: 24px; justify-content: center; }",
@@ -462,7 +463,7 @@
     ".others { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }",
     ".others li { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 6px 8px; background: rgba(255, 255, 255, .45); border-radius: 8px; text-align: center; min-width: 0; font-size: 12px; line-height: 1.3; color: var(--muted); transition: background .2s; }",
     ".others li img, .others li .bars { opacity: .62; filter: saturate(.45); transition: opacity .2s, filter .2s; }",
-    ".others li:hover, .others li:focus-within { background: #fff; } .others li:hover img, .others li:hover .bars, .others li:focus-within img, .others li:focus-within .bars { opacity: 1; filter: none; }",
+    ".others li:hover, .others li:focus-within { background: #fff; color: var(--ink); } .others li:hover img, .others li:hover .bars, .others li:focus-within img, .others li:focus-within .bars { opacity: 1; filter: none; } .others li:hover small, .others li:focus-within small { color: var(--ink); }",
     ".others img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--stage); border-radius: 6px; max-width: none; border: 0; margin-bottom: 3px; }",
     ".others img.scene { object-fit: cover; }",
     ".others a { color: var(--ink); font-weight: 600; font-size: 13px; opacity: .85; text-decoration: none; overflow-wrap: break-word; hyphens: auto; max-width: 100%; }",
@@ -768,7 +769,7 @@
     var total = rows.length, shown = canDrag || this.othersAll ? rows : rows.slice(0, 15);
     var cnt = this.$("othersCount"); if (cnt) cnt.textContent = total ? "(" + total + ")" : "";
     box.innerHTML = '<div class="othersbox' + (canDrag ? " drag" : "") + '"' + (canDrag ? ' title="Потяни за нижний правый уголок, чтобы показать больше или меньше"' : "") + '><ol class="others">' + shown.map(function (r) {
-      return '<li><img src="' + sprite(r.pet, r.key) + '" alt="' + esc(PETS[r.pet].name) + '" loading="lazy"' + (r.key === "runaway" ? ' class="scene"' : "") + ">" +
+      return '<li tabindex="0"><img src="' + sprite(r.pet, r.key) + '" alt="' + esc(PETS[r.pet].name) + '" loading="lazy"' + (r.key === "runaway" ? ' class="scene"' : "") + ">" +
         '<a href="/profile.php?id=' + encodeURIComponent(r.id) + '" target="_top">' + esc(r.name) + '</a><span class="pet">' + esc(PETS[r.pet].name) + "</span><small>" + esc(r.text) + "</small>" +
         '<div class="bars" title="Сытость и внимание">' + meter(r.fed, 3, "food") + meter(r.attn, 2, "attn") + "</div></li>";
     }).join("") + "</ol></div>" +
@@ -932,7 +933,7 @@
     this.$("stats").innerHTML = rows.map(function (r) { return '<dt class="' + r[2] + '">' + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("");
 
     this.$("log").innerHTML = s.log.slice().reverse().map(function (e) {
-      return '<li class="' + e.tone + '"><time>' + dateOf(s, e.day, true) + "</time><span>" + esc(e.text) + "</span></li>";
+      return '<li tabindex="0" class="' + e.tone + '"><time>' + dateOf(s, e.day, true) + "</time><span>" + esc(e.text) + "</span></li>";
     }).join("");
 
     this.root.querySelectorAll(".gallery button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.key === self.preview)); });
@@ -967,7 +968,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.6" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.7" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
