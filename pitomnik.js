@@ -70,7 +70,7 @@
 
   /* ---------- Хранилище ---------- */
   var Store = {
-    key: function (mode) { return "pitomnik_" + mode + "_v1"; },
+    key: function (mode) { return "pitomnik_" + mode + "_v2"; },
     onForum: function () { return typeof window.ForumAPITicket === "string" && window.UserID > 1; },
     load: function (mode) {
       var k = this.key(mode);
@@ -266,21 +266,24 @@
 
   /* ---------- Оформление ---------- */
   var CSS = [
-    ":host { all: initial; display: block; container-type: inline-size; margin: 12px 0;",
+    ":host { all: initial; display: block; max-width: 400px; margin: 12px auto;",
     "  --paper: #f3ebe1; --stage: #fcf1e5; --ink: #2b1e25; --muted: #6c5a60; --line: #e2d3c3;",
     "  --crimson: #8f2235; --pine: #2f5243; --gold: #a8792a; --good: #2f6b4a; --warn: #9a5f0f; --bad: #a3283a;",
     "  --display: 'Unbounded', 'Arial Black', system-ui, sans-serif; --body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; }",
     "* { box-sizing: border-box; }",
     ".wrap { background: var(--paper); color: var(--ink); font: 15px/1.5 var(--body); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 16px; text-align: left; }",
-    "header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 20px; }",
-    "h1 { font: 700 20px/1.2 var(--display); margin: 0; color: var(--ink); }",
+    "header { display: flex; flex-direction: column; gap: 2px; }",
+    "h1 { font: 700 18px/1.25 var(--display); margin: 0; color: var(--ink); }",
     "h2 { font: 500 13px/1.3 var(--display); margin: 0; letter-spacing: .02em; text-transform: uppercase; color: var(--pine); }",
     ".sub { margin: 4px 0 0; color: var(--muted); font-size: 14px; }",
-    ".seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 18px; background: #fff8; padding: 3px; gap: 3px; }",
-    ".seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 999px; font: 500 13px var(--body); color: var(--muted); cursor: pointer; }",
-    ".seg button[aria-pressed='true'] { background: var(--crimson); color: #fff; }",
-    ".grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px; align-items: start; }",
-    "@container (max-width: 760px) { .grid { grid-template-columns: 1fr; } }",
+    ".grid { display: flex; flex-direction: column; gap: 16px; }",
+    ".choose { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }",
+    ".choose button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; background: var(--stage); }",
+    ".choose img { width: 100%; aspect-ratio: 1; object-fit: contain; max-width: none; border: 0; }",
+    ".choose b { font: 600 14px/1.3 var(--body); }",
+    ".choose small { font-size: 12px; color: var(--muted); text-align: center; }",
+    ".confirm { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }",
+    ".confirm img { width: 70%; aspect-ratio: 1; object-fit: contain; max-width: none; border: 0; }",
     ".col { display: flex; flex-direction: column; gap: 16px; }",
     ".card { background: #fffaf4; border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }",
     ".when { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }",
@@ -317,7 +320,7 @@
     ".log li.good { border-color: var(--good); } .log li.warn { border-color: var(--warn); } .log li.bad { border-color: var(--bad); }",
     ".log time { color: var(--muted); font-variant-numeric: tabular-nums; }",
     "details > summary { cursor: pointer; font: 500 13px/1.3 var(--display); letter-spacing: .02em; text-transform: uppercase; color: var(--pine); }",
-    ".gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }",
+    ".gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }",
     ".gallery button { padding: 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--stage); }",
     ".gallery img { width: 100%; aspect-ratio: 1; object-fit: contain; max-width: none; border: 0; }",
     ".gallery span { font-size: 12px; color: var(--muted); }",
@@ -335,13 +338,26 @@
     document.head.appendChild(l);
   }
 
-  function template(mode) {
+  var PET_BLURB = {
+    cat: "Чёрный кот в шарфе, проверяет, у кого нет обновок",
+    yeti: "Мохнатый детёныш с огромными ступнями",
+    haber: "Ночной козлёнок-полусова с деревянной челюстью",
+    pig: "Сияющий поросёнок из чешского сочельника"
+  };
+  function modeTitle(mode) { return "Питомник · " + (mode === "minutes" ? "тест, минуты" : "тест, сутки"); }
+  function chooserTemplate(mode) {
+    var cards = Object.keys(PETS).map(function (k) {
+      return '<button type="button" data-choose="' + k + '"><img src="' + sprite(k, "normal") + '" alt=""><b>' + PETS[k].name + "</b><small>" + PET_BLURB[k] + "</small></button>";
+    }).join("");
+    return '<div class="wrap"><header><h1>' + modeTitle(mode) + '</h1><p class="sub">Выбери зверя. Выбор делается один раз, сменить зверя потом будет нельзя.</p></header>' +
+      '<div class="choose" data-id="choose">' + cards + "</div>" +
+      '<div class="card confirm" data-id="confirm" hidden></div></div>';
+  }
+  function template(mode, petKey) {
     var debug = mode === "minutes";
-    var pets = Object.keys(PETS).map(function (k) { return '<button type="button" data-pet="' + k + '" aria-pressed="false">' + PETS[k].name + "</button>"; }).join("");
     return '<div class="wrap">' +
-      "<header><div><h1>Питомник · " + (debug ? "тест, минуты" : "тест, сутки") + "</h1>" +
-      '<p class="sub">' + (debug ? "Одна минута здесь равна одному дню, весь цикл проходит за 31 минуту." : "Сутки меняются в полночь по Москве, весь цикл длится 31 день.") + "</p></div>" +
-      '<div class="seg" role="group" aria-label="Зверь">' + pets + "</div></header>" +
+      "<header><h1>" + modeTitle(mode) + "</h1>" +
+      '<p class="sub">' + PETS[petKey].name + ". " + (debug ? "Одна минута здесь равна одному дню, весь цикл проходит за 31 минуту." : "Сутки меняются в полночь по Москве, весь цикл длится 31 день.") + "</p></header>" +
       '<div class="grid"><section class="card">' +
       '<div class="when"><div class="date" data-id="date"></div><div class="clock"><span data-id="countdown"></span>' + (debug ? '<button type="button" data-id="pause">Пауза</button>' : "") + "</div></div>" +
       '<div class="stage"><img data-id="petimg" alt=""></div>' +
@@ -361,7 +377,7 @@
       "</form></section>" +
       '<section class="card"><h2>Управление</h2><div class="row">' +
       (debug ? '<button type="button" data-id="skip">Пропустить день</button><button type="button" data-id="auto">Идеальный уход до 31-го</button>' : "") +
-      '<button type="button" class="danger" data-id="reset">Завести заново</button></div></section>' +
+      '<button type="button" class="danger" data-id="reset">Начать заново с тем же зверем</button></div></section>' +
       "</div></div>" +
       '<section class="card"><h2>Журнал</h2><ol class="log" data-id="log"></ol></section>' +
       '<section class="card"><details><summary>Все картинки зверя</summary><div class="gallery" data-id="gallery"></div></details></section>' +
@@ -371,6 +387,7 @@
       "<li>Если за двое суток диеты не было мысли и почёсывания, болезнь тянется, пока они не появятся.</li>" +
       "<li>Вторая просроченная игра считается за весь цикл, а не за неделю.</li>" +
       "<li>На диете мысли кормят даже заскучавшего зверя, иначе ему нечего есть.</li>" +
+      "<li>Зверь выбирается один раз; кнопка сброса начинает всё сначала с тем же зверем.</li>" +
       (debug ? "<li>Время идёт и при закрытой странице: вернёшься через десять минут, пройдёт десять дней.</li>" : "<li>Первый день — день, когда зверь заведён, даты в тесте настоящие, а не декабрьские.</li>") +
       "<li>Прогресс хранится в личном хранилище форума: у каждого игрока свой, виден с любого устройства.</li>" +
       "</ul></details></section></div>";
@@ -394,22 +411,41 @@
     box.innerHTML = '<div class="wrap"><p class="msg">Питомник просыпается…</p></div>';
     var self = this;
     Store.load(mode).then(function (d) {
-      self.data = (d && d.v === 1 && d.pets) ? d : { v: 1, active: "cat", pets: {} };
-      if (!PETS[self.data.active]) self.data.active = "cat";
-      box.innerHTML = template(mode);
-      self.bind();
-      self.tick();
-      self.buildGallery();
-      self.render();
-      setInterval(function () { self.tick(); }, 1000);
+      if (d && d.v === 2 && PETS[d.pet] && d.s) { self.data = d; self.startGame(); }
+      else self.showChooser();
     });
   }
-  Widget.prototype.$ = function (id) { return this.root.querySelector('[data-id="' + id + '"]'); };
-  Widget.prototype.state = function () {
-    var k = this.data.active;
-    if (!this.data.pets[k]) { this.data.pets[k] = newPet(k, this.mode); this.queueSave(); }
-    return this.data.pets[k];
+  Widget.prototype.showChooser = function () {
+    var self = this;
+    this.box.innerHTML = chooserTemplate(this.mode);
+    var confirm = this.$("confirm"), grid = this.$("choose");
+    this.root.querySelectorAll("[data-choose]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var k = b.dataset.choose;
+        grid.hidden = true;
+        confirm.hidden = false;
+        confirm.innerHTML = '<img src="' + sprite(k, "normal") + '" alt=""><p><b>' + PETS[k].name + "</b>. Берёшь насовсем? Сменить зверя потом будет нельзя.</p>" +
+          '<div class="row"><button type="button" class="primary" data-id="take">Взять</button><button type="button" data-id="back">Назад</button></div>';
+        self.$("back").addEventListener("click", function () { confirm.hidden = true; grid.hidden = false; });
+        self.$("take").addEventListener("click", function () {
+          self.data = { v: 2, pet: k, s: newPet(k, self.mode) };
+          self.queueSave();
+          self.startGame();
+        });
+      });
+    });
   };
+  Widget.prototype.startGame = function () {
+    var self = this;
+    this.box.innerHTML = template(this.mode, this.data.pet);
+    this.bind();
+    this.tick();
+    this.buildGallery();
+    this.render();
+    if (!this.timer) this.timer = setInterval(function () { self.tick(); }, 1000);
+  };
+  Widget.prototype.$ = function (id) { return this.root.querySelector('[data-id="' + id + '"]'); };
+  Widget.prototype.state = function () { return this.data.s; };
   Widget.prototype.queueSave = function () {
     var self = this;
     clearTimeout(this.saveTimer);
@@ -419,11 +455,8 @@
     }, 400);
   };
   Widget.prototype.tick = function () {
-    var changed = false, self = this;
-    Object.keys(this.data.pets).forEach(function (k) {
-      var s = self.data.pets[k], target = self.clock.day(s);
-      while (s.day < target) { nextDay(s); changed = true; }
-    });
+    var changed = false, s = this.data.s, target = this.clock.day(s);
+    while (s.day < target) { nextDay(s); changed = true; }
     if (changed) this.queueSave();
     if (this.box.querySelector(".grid")) this.render();
   };
@@ -435,9 +468,6 @@
   };
   Widget.prototype.bind = function () {
     var self = this;
-    this.root.querySelectorAll(".seg button").forEach(function (b) {
-      b.addEventListener("click", function () { self.data.active = b.dataset.pet; self.preview = null; self.showResult({ text: "" }); self.state(); self.queueSave(); self.buildGallery(); self.render(); });
-    });
     this.$("recv").addEventListener("submit", function (e) {
       e.preventDefault();
       self.tick();
@@ -453,10 +483,10 @@
     this.$("previewClose").addEventListener("click", function () { self.preview = null; self.render(); });
     var reset = this.$("reset"), armed = false;
     reset.addEventListener("click", function () {
-      if (!armed) { armed = true; reset.textContent = "Точно? Нажми ещё раз"; setTimeout(function () { armed = false; reset.textContent = "Завести заново"; }, 4000); return; }
-      armed = false; reset.textContent = "Завести заново";
-      self.data.pets[self.data.active] = newPet(self.data.active, self.mode);
-      self.preview = null; self.showResult({ text: "Зверь заведён заново.", tone: "" }); self.queueSave(); self.render();
+      if (!armed) { armed = true; reset.textContent = "Точно? Нажми ещё раз"; setTimeout(function () { armed = false; reset.textContent = "Начать заново с тем же зверем"; }, 4000); return; }
+      armed = false; reset.textContent = "Начать заново с тем же зверем";
+      self.data.s = newPet(self.data.pet, self.mode);
+      self.preview = null; self.showResult({ text: "Всё сначала: зверь тот же, прогресс сброшен.", tone: "" }); self.queueSave(); self.render();
     });
     if (this.mode !== "minutes") return;
     this.$("pause").addEventListener("click", function () {
@@ -488,10 +518,10 @@
     });
   };
   Widget.prototype.buildGallery = function () {
-    var self = this, P = PETS[this.data.active];
+    var self = this, P = PETS[this.data.pet];
     var g = this.$("gallery");
     g.innerHTML = KEYS.map(function (k) {
-      return '<button type="button" data-key="' + k + '"><img src="' + sprite(self.data.active, k) + '" alt="" loading="lazy"><span>' + (LABELS[k] || P.short[k]) + "</span></button>";
+      return '<button type="button" data-key="' + k + '"><img src="' + sprite(self.data.pet, k) + '" alt="" loading="lazy"><span>' + (LABELS[k] || P.short[k]) + "</span></button>";
     }).join("");
     g.querySelectorAll("button").forEach(function (b) {
       b.addEventListener("click", function () { self.preview = self.preview === b.dataset.key ? null : b.dataset.key; self.render(); });
@@ -537,7 +567,6 @@
       return '<li class="' + e.tone + '"><time>' + e.day + "-й день</time><span>" + esc(e.text) + "</span></li>";
     }).join("");
 
-    this.root.querySelectorAll(".seg button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.pet === self.data.active)); });
     this.root.querySelectorAll(".gallery button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.key === self.preview)); });
   };
 
@@ -567,7 +596,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.1.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.2.0" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
