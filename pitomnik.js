@@ -416,15 +416,14 @@
     ".group { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--ink); }",
     "ul.food li::marker { color: var(--food); font-size: 1.2em; } ul.attn li::marker { color: var(--attn); font-size: 1.2em; }",
     ".notes.tight { margin-top: 2px; }",
-    ".others { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }",
-    ".others li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; background: #fff; border-radius: 8px; }",
-    ".others li.head { background: none; padding: 0 8px; font-size: 12px; color: var(--muted); }",
-    ".others img { width: 56px; height: 56px; object-fit: contain; background: var(--stage); border-radius: 6px; max-width: none; border: 0; }",
+    ".others { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }",
+    ".others li { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 6px 8px; background: #fff; border-radius: 8px; text-align: center; min-width: 0; font-size: 12px; line-height: 1.3; }",
+    ".others img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--stage); border-radius: 6px; max-width: none; border: 0; margin-bottom: 3px; }",
     ".others img.scene { object-fit: cover; }",
-    ".others .who { display: flex; flex-direction: column; min-width: 0; font-size: 13px; line-height: 1.3; }",
-    ".others .who a { color: var(--ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }",
-    ".others .who span { color: var(--muted); } .others .who small { color: var(--ink); font-size: 12px; }",
-    ".others .bars { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }",
+    ".others a { color: var(--ink); font-weight: 600; font-size: 13px; text-decoration: none; overflow-wrap: anywhere; }",
+    ".others .pet { color: var(--muted); } .others small { color: var(--ink); font-size: 11.5px; }",
+    ".others .bars { display: flex; gap: 6px; justify-content: center; margin-top: auto; padding-top: 5px; } .others .meter i { width: 11px; }",
+    "@media (max-width: 330px) { .others { grid-template-columns: repeat(2, minmax(0, 1fr)); } }",
     "label { font-weight: 500; }",
     "input[type='text'] { display: block; width: 100%; margin: 0; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: 14px/1.4 var(--body); color: var(--ink); background: #fff; }",
     "textarea { width: 100%; min-height: 80px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 14px/1.4 var(--body); color: var(--ink); background: #fff; }",
@@ -524,11 +523,11 @@
       (debug ? '<p class="legend">Отладка: метки в любом регистре, где угодно в тексте. <code>OLD</code> делает еду несвежей, а игру просроченной.</p>' : "") +
       '<span class="saving" data-id="saving"></span></div>' +
       "</form></section>" +
-      '<section class="card"><h2>Управление</h2><div class="row">' +
-      (debug ? '<button type="button" data-id="skip">Пропустить день</button><button type="button" data-id="auto">Идеальный уход до 31-го</button>' : "") +
-      '<button type="button" class="danger" data-id="reset">Начать заново с тем же зверем</button></div></section>' +
+      (debug ? '<section class="card"><h2>Отладка</h2><div class="row">' +
+        '<button type="button" data-id="skip">Пропустить день</button><button type="button" data-id="auto">Идеальный уход до 31-го</button>' +
+        '<button type="button" class="danger" data-id="reset">Начать заново с тем же зверем</button></div></section>' : "") +
       "</div></div>" +
-      '<section class="card"><h2>Журнал</h2><ol class="log" data-id="log"></ol></section>' +
+      '<section class="card"><details><summary>Журнал</summary><ol class="log" data-id="log" style="margin-top:10px"></ol></details></section>' +
       '<section class="card" data-id="othersCard" hidden><h2>Звери других игроков</h2><div data-id="others"></div></section>' +
       '<section class="card"><details><summary>Все картинки зверя</summary><div class="gallery" data-id="gallery"></div></details></section>' +
       '<section class="card"><details><summary>Что в тесте додумано</summary><ul class="notes">' +
@@ -537,7 +536,7 @@
       "<li>Если за двое суток диеты не было мысли и поглаживания, болезнь тянется, пока они не появятся.</li>" +
       "<li>Вторая просроченная игра считается за весь цикл, а не за неделю.</li>" +
       "<li>На диете мысли кормят даже заскучавшего зверя, иначе ему нечего есть.</li>" +
-      "<li>Зверь выбирается один раз; кнопка сброса начинает всё сначала с тем же зверем.</li>" +
+      "<li>Зверь выбирается один раз и навсегда." + (debug ? " Кнопка сброса в отладке начинает всё сначала с тем же зверем." : "") + "</li>" +
       (debug ? "<li>Время идёт и при закрытой странице: вернёшься через десять минут, пройдёт десять дней.</li>" : "<li>Первый день — день, когда зверь заведён, даты в тесте настоящие, а не декабрьские.</li><li>Ссылка проверяется через API форума: автор, раздел и дата поста по Москве.</li>") +
       "<li>Прогресс хранится в личном хранилище форума: у каждого игрока свой, виден с любого устройства.</li>" +
       "</ul></details></section></div>";
@@ -628,15 +627,15 @@
       var v = view(st), away = !!st.runaway;
       var fed = away ? 0 : Math.max(0, Math.min(3, st.fedUntil - st.day + 1));
       var attn = away ? 0 : Math.max(0, Math.min(2, st.attnUntil - st.day + 1));
-      return { id: String(p.user_id), name: String(p.name || "Игрок " + p.user_id), pet: p.pet, key: v.key, text: v.text, fed: fed, attn: attn };
+      return { id: String(p.user_id), name: String(p.name || "Игрок " + p.user_id), pet: p.pet, key: v.key, text: away ? "В бегах с " + dateOf(st, st.runaway.day) : v.text, fed: fed, attn: attn };
     }).sort(function (a, b) { return a.name.localeCompare(b.name, "ru"); });
     var sig = JSON.stringify(rows);
     if (sig === this.othersSig) return;
     this.othersSig = sig;
     if (!rows.length) { box.innerHTML = '<p class="legend">Пока больше никто зверя не завёл.</p>'; return; }
-    box.innerHTML = '<ol class="others"><li class="head"><span>Зверь</span><span>Хозяин</span><span>Еда · внимание</span></li>' + rows.map(function (r) {
-      return '<li><img src="' + sprite(r.pet, r.key) + '" alt="" loading="lazy"' + (r.key === "runaway" ? ' class="scene"' : "") + ">" +
-        '<div class="who"><a href="/profile.php?id=' + encodeURIComponent(r.id) + '" target="_top">' + esc(r.name) + "</a><span>" + esc(PETS[r.pet].name) + "</span><small>" + esc(r.text) + "</small></div>" +
+    box.innerHTML = '<ol class="others">' + rows.map(function (r) {
+      return '<li><img src="' + sprite(r.pet, r.key) + '" alt="' + esc(PETS[r.pet].name) + '" loading="lazy"' + (r.key === "runaway" ? ' class="scene"' : "") + ">" +
+        '<a href="/profile.php?id=' + encodeURIComponent(r.id) + '" target="_top">' + esc(r.name) + '</a><span class="pet">' + esc(PETS[r.pet].name) + "</span><small>" + esc(r.text) + "</small>" +
         '<div class="bars" title="Сытость и внимание">' + meter(r.fed, 3, "food") + meter(r.attn, 2, "attn") + "</div></li>";
     }).join("") + "</ol>";
   };
@@ -693,7 +692,7 @@
     this.$("scratch").addEventListener("click", function () { self.tick(); self.showResult(scratch(self.state())); self.preview = null; self.queueSave(); self.render(); });
     this.$("previewClose").addEventListener("click", function () { self.preview = null; self.render(); });
     var reset = this.$("reset"), armed = false;
-    reset.addEventListener("click", function () {
+    if (reset) reset.addEventListener("click", function () {
       if (!armed) { armed = true; reset.textContent = "Точно? Нажми ещё раз"; setTimeout(function () { armed = false; reset.textContent = "Начать заново с тем же зверем"; }, 4000); return; }
       armed = false; reset.textContent = "Начать заново с тем же зверем";
       self.data.s = newPet(self.data.pet, self.mode);
@@ -807,7 +806,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.2" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.4" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
