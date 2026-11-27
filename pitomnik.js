@@ -521,6 +521,9 @@
     ".half details[open] > summary { margin-bottom: 4px; }",
     ".half details p { text-align: justify; hyphens: auto; -webkit-hyphens: auto; font-size: 12.5px; line-height: 1.45; }",
     ".half details p + p::before { content: ''; display: block; width: 36px; height: 1px; background: #d9c8b6; margin: 9px auto 8px; }",
+    "button.info { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; padding: 0; margin-left: 5px; vertical-align: 1px; border-radius: 50%; border: 1px solid #b9a79a; background: transparent; color: var(--muted); font: italic 600 10px/1 Georgia, serif; cursor: help; }",
+    "button.info[aria-expanded='true'] { background: var(--attn); border-color: var(--attn); color: #fff; }",
+    ".tip { display: block; margin-top: 5px; padding: 5px 8px; border-radius: 6px; background: #f6eee5; color: var(--muted); font-size: 12px; line-height: 1.4; }",
     ".half button.chip.limit { display: block; margin: 8px auto 0; white-space: nowrap; font-size: 12px; padding: 3px 11px; }",
     ".common { font-size: 13px; line-height: 1.4; color: var(--ink); border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }",
     ".common p { margin: 0; }",
@@ -635,7 +638,8 @@
       "<p>Дважды не поевший зверик сбегает и приманивается обратно только постами.</p></details></div>" +
       '<div class="half attn"><button type="button" class="attn" data-id="scratch">Погладить</button>' +
       '<p class="group">Что не дает зверю заскучать:</p><ul class="notes tight attn">' +
-      "<li>поглаживание — на 1 день</li>" +
+      '<li>поглаживание — на 1 день<button type="button" class="info" data-id="petInfo" aria-label="Подсказка" aria-expanded="false" title="Чтобы гладить бесконечно, откройте «Пояснения» и найдите кнопку «Отключить лимит»">i</button>' +
+      '<span class="tip" data-id="petTip" hidden>Чтобы гладить бесконечно, откройте «Пояснения» и найдите кнопку «Отключить лимит»</span></li>' +
       (debug ? "<li><code>IGR</code> сообщение в разделе игр и интерактивов — на 2 дня</li>" : "<li>сообщение в разделе игр и интерактивов — на 2 дня</li>") +
       "</ul><details><summary>Пояснения</summary>" +
       "<p>Если ссылка на сообщение в играх старее сегодняшней, зверик обижается и отворачивается на один день, отказываясь от знаков внимания и еды, но прогресс на этот день замораживается.</p>" +
@@ -943,6 +947,11 @@
       self.tick(); self.showResult(scratch(self.state()));
  self.preview = null; self.queueSave(); self.render(); });
     this.$("previewClose").addEventListener("click", function () { self.preview = null; self.render(); });
+    this.$("petInfo").addEventListener("click", function () {
+      var tip = self.$("petTip"), info = self.$("petInfo");
+      tip.hidden = !tip.hidden;
+      info.setAttribute("aria-expanded", String(!tip.hidden));
+    });
     this.$("petLimit").addEventListener("click", function () {
       var ui = self.data.ui || (self.data.ui = {});
       ui.petFree = !ui.petFree;
@@ -1081,7 +1090,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.2" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.3" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
