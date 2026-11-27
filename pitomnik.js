@@ -383,7 +383,9 @@
     ".confirm img { width: 70%; aspect-ratio: 1; object-fit: contain; max-width: none; border: 0; }",
     ".col { display: flex; flex-direction: column; gap: 16px; }",
     ".card { background: #fffaf4; border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }",
-    ".when { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }",
+    ".when { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: baseline; gap: 8px; }",
+    ".when .date { min-width: 0; } .when .clock { flex: none; white-space: nowrap; }",
+    ".daynum { font: 400 13px var(--body); color: var(--muted); margin-left: 4px; white-space: nowrap; }",
     ".date { font: 500 15px var(--display); }",
     ".clock { display: flex; align-items: center; gap: 8px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 14px; }",
     ".stage { position: relative; aspect-ratio: 1; background: var(--stage); border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }",
@@ -469,7 +471,7 @@
     haber: "Ночной козлёнок-полусова с деревянной челюстью",
     pig: "Сияющий поросёнок из чешского сочельника"
   };
-  function modeTitle(mode) { return "Питомник · " + (mode === "minutes" ? "тест, минуты" : "тест, сутки"); }
+  function modeTitle(mode) { return mode === "minutes" ? "Питомник · отладка, минуты" : "Питомник"; }
   function chooserTemplate(mode) {
     var cards = Object.keys(PETS).map(function (k) {
       return '<button type="button" data-choose="' + k + '"><img src="' + sprite(k, "normal") + '" alt=""><b>' + PETS[k].name + "</b><small>" + PET_BLURB[k] + "</small></button>";
@@ -481,8 +483,9 @@
   function template(mode, petKey) {
     var debug = mode === "minutes";
     return '<div class="wrap">' +
-      "<header><h1>" + modeTitle(mode) + "</h1>" +
-      '<p class="sub">' + PETS[petKey].name + ". " + (debug ? "Одна минута здесь равна одному дню, весь цикл проходит за 31 минуту." : "Сутки меняются в полночь по Москве, весь цикл длится 31 день.") + "</p></header>" +
+      (debug
+        ? "<header><h1>" + modeTitle(mode) + '</h1><p class="sub">' + PETS[petKey].name + ". Одна минута здесь равна одному дню, весь цикл проходит за 31 минуту.</p></header>"
+        : "<header><h1>" + PETS[petKey].name + "</h1></header>") +
       '<div class="grid"><section class="card">' +
       '<div class="when"><div class="date" data-id="date"></div><div class="clock"><span data-id="countdown"></span>' + (debug ? '<button type="button" data-id="pause">Пауза</button>' : "") + "</div></div>" +
       '<div class="stage"><img data-id="petimg" alt=""></div>' +
@@ -529,7 +532,7 @@
       "</div></div>" +
       '<section class="card"><details><summary>Журнал</summary><ol class="log" data-id="log" style="margin-top:10px"></ol></details></section>' +
       '<section class="card" data-id="othersCard" hidden><h2>Звери других игроков</h2><div data-id="others"></div></section>' +
-      '<section class="card"><details><summary>Все картинки зверя</summary><div class="gallery" data-id="gallery"></div></details></section>' +
+      (debug ? '<section class="card"><details><summary>Все картинки зверя</summary><div class="gallery" data-id="gallery"></div></details></section>' +
       '<section class="card"><details><summary>Что в тесте додумано</summary><ul class="notes">' +
       "<li>Новый зверь сразу ждёт первую кормёжку, внимание в день заведения уже засчитано.</li>" +
       "<li>Вернувшийся беглец получает сытость и внимание на один день.</li>" +
@@ -539,7 +542,7 @@
       "<li>Зверь выбирается один раз и навсегда." + (debug ? " Кнопка сброса в отладке начинает всё сначала с тем же зверем." : "") + "</li>" +
       (debug ? "<li>Время идёт и при закрытой странице: вернёшься через десять минут, пройдёт десять дней.</li>" : "<li>Первый день — день, когда зверь заведён, даты в тесте настоящие, а не декабрьские.</li><li>Ссылка проверяется через API форума: автор, раздел и дата поста по Москве.</li>") +
       "<li>Прогресс хранится в личном хранилище форума: у каждого игрока свой, виден с любого устройства.</li>" +
-      "</ul></details></section></div>";
+      "</ul></details></section>" : "") + "</div>";
   }
 
   /* ---------- Один виджет ---------- */
@@ -730,6 +733,7 @@
   Widget.prototype.buildGallery = function () {
     var self = this, P = PETS[this.data.pet];
     var g = this.$("gallery");
+    if (!g) return;
     g.innerHTML = KEYS.map(function (k) {
       return '<button type="button" data-key="' + k + '"><img src="' + sprite(self.data.pet, k) + '" alt="" loading="lazy"><span>' + (LABELS[k] || P.short[k]) + "</span></button>";
     }).join("");
@@ -739,14 +743,15 @@
   };
   Widget.prototype.render = function () {
     var s = this.state(), P = PETS[s.pet], self = this;
-    this.$("date").textContent = this.clock.dateLabel(s) + " · день " + s.day + " из " + LAST_DAY;
+    this.$("date").innerHTML = esc(dateOf(s, s.day)) + ' <span class="daynum">день ' + s.day + " из " + LAST_DAY + "</span>";
     var cd = this.$("countdown");
     if (s.day >= LAST_DAY) cd.textContent = "Цикл закончился";
     else if (s.pausedAt) cd.textContent = "Пауза";
     else {
       var sec = Math.ceil(this.clock.msLeft(s) / 1000);
-      var hh = Math.floor(sec / 3600), mm = Math.floor((sec % 3600) / 60), ss = sec % 60;
-      cd.textContent = "до следующего дня " + (hh ? hh + ":" + String(mm).padStart(2, "0") : mm) + ":" + String(ss).padStart(2, "0");
+      if (this.mode === "days") { var min = Math.ceil(sec / 60); cd.textContent = "осталось " + Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0"); }
+      else cd.textContent = "осталось " + Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+      cd.title = "До смены дня в полночь по Москве";
     }
     var pause = this.$("pause"); if (pause) pause.textContent = s.pausedAt ? "Дальше" : "Пауза";
 
@@ -806,7 +811,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.4" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.5" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
