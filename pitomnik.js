@@ -324,6 +324,12 @@
       .catch(function () { return { error: "Форум не ответил. Попробуй ещё раз." }; });
   }
 
+  function sickNeeds(k) {
+    var need = [];
+    if (!k.thought) need.push("мысль");
+    if (!k.scratch) need.push("почесать");
+    return need.length ? ", ещё нужно: " + need.join(" и ") : ", всё для лечения есть";
+  }
   function meter(n, max, cls) {
     var out = '<span class="meter ' + (cls || "") + '" aria-hidden="true">';
     for (var i = 0; i < max; i++) out += '<i class="' + (i < n ? "on" : "") + '"></i>';
@@ -391,6 +397,8 @@
     ".meter.food i.on { background: var(--food); } .meter.attn i.on { background: var(--attn); } .meter.long { gap: 2px; } .meter.long i { width: 9px; }",
     ".stats dt.food::before, .stats dt.attn::before, .group::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }",
     ".stats dt.food::before, .group.food::before { background: var(--food); } .stats dt.attn::before, .group.attn::before { background: var(--attn); }",
+    ".hint { font-size: 13px; color: var(--muted); }",
+    ".legend > p.legend { margin-top: 6px; }",
     ".group { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--ink); }",
     "ul.food li::marker { color: var(--food); } ul.attn li::marker { color: var(--attn); }",
     ".notes.tight { margin-top: 2px; }",
@@ -730,11 +738,11 @@
     var pill = function (t, tone) { return '<span class="pill ' + (tone || "") + '">' + esc(t) + "</span>"; };
     if (s.runaway) rows.push(["Состояние", pill("в бегах с " + s.runaway.day + "-го дня", "bad"), ""]);
     else rows.push(["Состояние", pill(isFinal(s) ? "дома, с подарком" : "дома", "good") + " " +
-      (s.sick ? pill("несварение с " + s.sick.since + "-го дня", "bad") + " мысль " + (s.sick.thought ? "была" : "нужна") + ", почёсывание " + (s.sick.scratch ? "было" : "нужно") : pill("здоров", "good")), ""]);
+      (s.sick ? pill("несварение", "bad") + ' <span class="hint">с ' + s.sick.since + "-го дня" + sickNeeds(s.sick) + "</span>" : pill("здоров", "good")), ""]);
     if (!s.runaway) rows.push(["Сытость", h < 1 ? meter(s.fedUntil - s.day + 1, 3, "food") + " сыт по " + s.fedUntil + "-й день" : pill("голоден " + h + "-й день из 2", h >= 2 ? "bad" : "warn"), "food"]);
     rows.push(["Мысли подряд", meter(s.streak, 10, "food long") + " " + s.streak + " из 10 " + (s.bored ? pill("скучает", "warn") : ""), "food"]);
-    if (!s.runaway) rows.push(["Внимание", l < 1 ? meter(s.attnUntil - s.day + 1, 2, "attn") + " хватит по " + s.attnUntil + "-й день" : pill("скучает " + l + "-й день из 2", l >= 2 ? "bad" : "warn"), "attn"]);
-    rows.push(["Просроченные игры", s.staleGames + " из 2 " + (s.sulkDay === s.day ? pill("обижен до полуночи", "bad") : ""), "attn"]);
+    if (!s.runaway) rows.push(["Внимание", l < 1 ? meter(s.attnUntil - s.day + 1, 2, "attn") + " по " + s.attnUntil + "-й день" : pill("скучает " + l + "-й день из 2", l >= 2 ? "bad" : "warn"), "attn"]);
+    rows.push(["Просрочки", s.staleGames + " из 2 " + (s.sulkDay === s.day ? pill("обижен до полуночи", "bad") : ""), "attn"]);
     this.$("stats").innerHTML = rows.map(function (r) { return '<dt class="' + r[2] + '">' + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("");
 
     this.$("log").innerHTML = s.log.slice().reverse().map(function (e) {
