@@ -343,7 +343,7 @@
     if (s.runaway) return { send: { text: "Приманить постом" }, pet: { lock: true, text: "Зверь в бегах" } };
     if (s.sulkDay === day) return { send: { lock: true, text: "Обижен до полуночи" }, pet: { lock: true, text: "Обижен" } };
     var fed = s.fedUntil >= day;
-    var gameHelps = s.attnUntil < Math.min(LAST_DAY, day + 1);
+    var gameHelps = s.attnUntil < day; // плашка «Поиграть» только пока зверь не доволен
     var petHelps = s.attnUntil < day || !!(s.sick && !s.sick.scratch);
     return {
       send: !fed ? { text: "Отдать зверю" } : gameHelps ? { lock: true, text: "Зверь сыт", tag: "Поиграть" } : { lock: true, text: "Зверь сыт" },
@@ -846,7 +846,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.9" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.10" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
