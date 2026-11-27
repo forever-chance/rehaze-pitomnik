@@ -891,7 +891,7 @@
   };
   Widget.prototype.render = function () {
     var s = this.state(), P = PETS[s.pet], self = this;
-    this.$("date").innerHTML = esc(dateOf(s, s.day)) + ' <span class="daynum">день ' + s.day + " из " + LAST_DAY + "</span>";
+    this.$("date").innerHTML = esc(dateOf(s, s.day)) + (this.mode === "minutes" ? ' <span class="daynum">день ' + s.day + " из " + LAST_DAY + "</span>" : "");
     var cd = this.$("countdown");
     if (s.day >= LAST_DAY) cd.textContent = "Цикл закончился";
     else if (s.pausedAt) cd.textContent = "Пауза";
@@ -970,7 +970,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.10" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.11" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
