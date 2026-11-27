@@ -211,8 +211,8 @@
     if (!s.runaway) {
       var h = hungerDay(s), l = lonelyDay(s);
       if (h >= 3 || l >= 3) {
-        s.runaway = { day: s.day }; s.sick = null;
-        say(s, "Зверь сбежал от " + (h >= 3 ? "голода" : "одиночества") + ". Приманить можно только игровым постом.", "bad");
+        s.runaway = { day: s.day, why: h >= 3 && l >= 3 ? "both" : h >= 3 ? "food" : "attn" }; s.sick = null;
+        say(s, "Зверь сбежал от " + (h >= 3 && l >= 3 ? "голода и одиночества" : h >= 3 ? "голода" : "одиночества") + ". Приманить можно только игровым постом.", "bad");
       } else {
         if (h >= 1) log("Голоден " + h + "-й день из двух.", "warn");
         if (l >= 1) log("Скучает без внимания " + l + "-й день из двух.", "warn");
@@ -262,7 +262,7 @@
     if (stale) {
       s.staleGames += 1; s.reaction = null;
       if (s.staleGames >= 2) {
-        s.runaway = { day: s.day }; s.sulkDay = null; s.sick = null;
+        s.runaway = { day: s.day, why: "games" }; s.sulkDay = null; s.sick = null;
         return result(true, say(s, "Вторая просроченная игра: зверь обиделся окончательно и сбежал. Приманить можно только игровым постом.", "bad"));
       }
       s.sulkDay = s.day;
@@ -419,11 +419,17 @@
     for (var k = 1; k <= n; k++) cur = (cur + 1 + r(k) % (IDLE.length - 1)) % IDLE.length; // каждый раз одно из трёх других
     return cur;
   }
+  var RUN_NOTE = {
+    food: "Не оставляйте зверей надолго без еды",
+    attn: "Не оставляйте зверей надолго без внимания",
+    both: "Не оставляйте зверей надолго без еды и внимания",
+    games: "Не давайте зверю просроченные игры!"
+  };
   function view(s, slot) {
     var P = PETS[s.pet];
     if (isFinal(s)) return { key: "final", text: "Вырос, нарядился и принёс подарок. Здесь будет сообщение с подарком." };
-    if (s.runaway) return { key: "runaway", text: "В бегах с " + dateOf(s, s.runaway.day) + ". Приманить можно только игровым постом." };
-    if (s.sulkDay === s.day) return { key: "sulk", text: "Обиделся на просроченную игру и до полуночи сидит спиной" };
+    if (s.runaway) return { key: "runaway", text: "В бегах с " + dateOf(s, s.runaway.day) + ". Приманить можно только игровым постом.", note: RUN_NOTE[s.runaway.why] || RUN_NOTE.both };
+    if (s.sulkDay === s.day) return { key: "sulk", text: "Обиделся и сидит спиной до полуночи", note: "Прогресс заморожен. Не давайте зверю просроченные игры!" };
     if (s.reaction === "petted") return { key: "petted", text: P.petted };
     if (s.reaction === "quirk") return { key: P.quirkPic ? "quirk" : "petted", text: P.quirk };
     if (s.reaction === "playing") return { key: "playing", text: P.playing };
@@ -507,6 +513,7 @@
     ".stats dt.food::before, .stats dt.attn::before, .group::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }",
     ".stats dt.food::before, .group.food::before { background: var(--food); } .stats dt.attn::before, .group.attn::before { background: var(--attn); }",
     ".hint { font-size: 13px; color: var(--muted); }",
+    ".subcap { margin: -6px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); font-weight: 400; }",
     ".duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }",
     ".half { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }",
     ".half > button { align-self: stretch; padding-left: 6px; padding-right: 6px; }",
@@ -623,10 +630,10 @@
     var stage = '<section class="card">' +
       '<div class="when"><div class="date" data-id="date"></div><div class="clock"><span data-id="countdown"></span>' + (debug ? '<button type="button" data-id="pause">Пауза</button>' : "") + "</div></div>" +
       '<div class="stage"><img data-id="petimg" alt=""></div>' +
-      '<div class="caption" data-id="caption"></div>' +
+      '<div class="caption" data-id="caption"></div><p class="subcap" data-id="subcap" hidden></p>' +
       '<div class="preview" data-id="preview" hidden><span data-id="previewText"></span><button type="button" data-id="previewClose">Вернуться к игре</button></div>' +
       "</section>";
-    var stats = '<section class="card"><h2>Показатели</h2><dl class="stats" data-id="stats"></dl></section>';
+    var stats = '<section class="card" data-id="statsCard"><h2>Показатели</h2><dl class="stats" data-id="stats"></dl></section>';
     var recv = '<section class="card"><h2>Ссылкоприемник</h2><form data-id="recv" class="col" style="gap:10px">' +
       (debug
         ? '<label>Текст вместо ссылки<textarea data-id="text" placeholder="Любой текст с меткой внутри, например: фываMYSолдж"></textarea></label>' +
@@ -1040,6 +1047,10 @@
     img.className = key === "runaway" ? "scene" : "";
     img.alt = P.name + ": " + (this.preview ? (LABELS[key] || P.short[key]) : v.text);
     this.$("caption").textContent = v.text;
+    var sub = this.$("subcap"), note = this.preview ? "" : (v.note || "");
+    sub.hidden = !note; if (sub.textContent !== note) sub.textContent = note;
+    // в бегах и в обиде показатели не нужны: после карточки сразу ссылкоприемник
+    this.$("statsCard").hidden = !!(s.runaway || s.sulkDay === s.day) && !isFinal(s);
     this.$("preview").hidden = !this.preview;
     if (this.preview) this.$("previewText").textContent = "Просмотр картинки «" + (LABELS[this.preview] || P.short[this.preview]) + "»";
 
@@ -1103,7 +1114,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.7" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.8" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
