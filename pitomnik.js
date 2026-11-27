@@ -32,6 +32,9 @@
     thoughtForum: "10",                                // Happy death day
     gameForum: "11"                                    // Truth or dare
   };
+  // Общая таблица (Google Apps Script, см. apps-script/Code.gs). Адрес можно задать здесь
+  // или в «HTML низ» строкой window.PITOMNIK_SHARED_URL = "…" до подключения скрипта. Пусто — таблица выключена.
+  var SHARED_URL = "";
   var KIND_LABEL = { post: "игровой пост", claim: "заявка", thought: "мысль", play: "игра" };
   var FOOD = {
     thought: { label: "мысль", days: 1 },
@@ -107,6 +110,31 @@
       if (!this.onForum()) { try { localStorage.removeItem(k); } catch (e) { /* ок */ } return Promise.resolve(true); }
       var body = new URLSearchParams({ method: "storage.delete", token: window.ForumAPITicket, key: k });
       return fetch("/api.php", { method: "POST", body: body, credentials: "same-origin" }).then(function () { return true; }).catch(function () { return false; });
+    }
+  };
+
+  /* ---------- Общая таблица: публичный снимок состояния каждого игрока ---------- */
+  function randomKey() {
+    var a = new Uint8Array(24); (window.crypto || window.msCrypto).getRandomValues(a);
+    return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
+  function userName() { return (typeof window.UserLogin === "string" && window.UserLogin) || ("Игрок " + window.UserID); }
+  var Shared = {
+    url: function () { return String(window.PITOMNIK_SHARED_URL || SHARED_URL || ""); },
+    on: function () { return /^https:\/\//.test(this.url()) && Store.onForum(); },
+    push: function (mode, data) {
+      if (!this.on() || !data || !data.key) return Promise.resolve(false);
+      var st = {};
+      Object.keys(data.s).forEach(function (k) { if (k !== "eaten" && k !== "log") st[k] = data.s[k]; });
+      // Токен форума сюда не попадает никогда: только ID, ник, зверь, секретный ключ виджета и состояние
+      var body = JSON.stringify({ action: "push", mode: mode, user_id: String(window.UserID), name: userName(), pet: data.pet, key: data.key, state: JSON.stringify(st) });
+      return fetch(this.url(), { method: "POST", body: body, headers: { "Content-Type": "text/plain;charset=utf-8" } })
+        .then(function (r) { return r.json(); }).then(function (j) { return !!(j && j.ok); }).catch(function () { return false; });
+    },
+    list: function (mode) {
+      if (!this.on()) return Promise.resolve(null);
+      return fetch(this.url() + "?mode=" + encodeURIComponent(mode))
+        .then(function (r) { return r.json(); }).then(function (j) { return j && j.ok ? j.pets : null; }).catch(function () { return null; });
     }
   };
 
@@ -296,6 +324,12 @@
       .catch(function () { return { error: "Форум не ответил. Попробуй ещё раз." }; });
   }
 
+  function meter(n, max, cls) {
+    var out = '<span class="meter ' + (cls || "") + '" aria-hidden="true">';
+    for (var i = 0; i < max; i++) out += '<i class="' + (i < n ? "on" : "") + '"></i>';
+    return out + "</span>";
+  }
+
   function view(s) {
     var P = PETS[s.pet];
     if (isFinal(s)) return { key: "final", text: "Вырос, нарядился и принёс подарок. Здесь будет сообщение с подарком." };
@@ -308,7 +342,7 @@
     if (s.reaction === "returned") return { key: "normal", text: "Вернулся и доедает пост в теме" };
     if (s.sick) return { key: "sick", text: "Несварение. Диета: только мысли" };
     var h = hungerDay(s), l = lonelyDay(s);
-    if (h >= 1) return { key: "hungry", text: s.log.length === 1 ? "Ждёт первую кормёжку" : "Грустит у пустой миски, " + h + "-й день" };
+    if (h >= 1) return { key: "hungry", text: s.fedUntil === 0 ? "Ждёт первую кормёжку" : "Грустит у пустой миски, " + h + "-й день" };
     if (l >= 1) return { key: "lonely", text: "Скучает по хозяину, " + l + "-й день" };
     if (s.bored) return { key: "bored", text: "Мысли надоели, хочет заявку или пост" };
     var idle = ["normal", "idle1", "idle2", "idle3"][(s.day + P.shift) % 4];
@@ -319,7 +353,7 @@
   var CSS = [
     ":host { all: initial; display: block; max-width: 400px; margin: 12px auto;",
     "  --paper: #f3ebe1; --stage: #fcf1e5; --ink: #2b1e25; --muted: #6c5a60; --line: #e2d3c3;",
-    "  --crimson: #8f2235; --pine: #2f5243; --gold: #a8792a; --good: #2f6b4a; --warn: #9a5f0f; --bad: #a3283a;",
+    "  --crimson: #8f2235; --pine: #2f5243; --gold: #a8792a; --food: #b07a1c; --attn: #3d6a8c; --good: #2f6b4a; --warn: #9a5f0f; --bad: #a3283a;",
     "  --display: 'Unbounded', 'Arial Black', system-ui, sans-serif; --body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; }",
     "* { box-sizing: border-box; }",
     "[hidden] { display: none !important; }",
@@ -353,7 +387,22 @@
     ".stats dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }",
     ".pill { font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: #efe5d8; color: var(--ink); }",
     ".pill.good { background: #dcebdf; color: var(--good); } .pill.warn { background: #f6e5c8; color: var(--warn); } .pill.bad { background: #f6dade; color: var(--bad); }",
-    ".meter { display: inline-flex; gap: 3px; } .meter i { width: 14px; height: 8px; border-radius: 2px; background: var(--line); } .meter i.on { background: var(--pine); }",
+    ".meter { display: inline-flex; gap: 3px; } .meter i { width: 14px; height: 8px; border-radius: 2px; background: var(--line); }",
+    ".meter.food i.on { background: var(--food); } .meter.attn i.on { background: var(--attn); } .meter.long { gap: 2px; } .meter.long i { width: 9px; }",
+    ".stats dt.food::before, .stats dt.attn::before, .group::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }",
+    ".stats dt.food::before, .group.food::before { background: var(--food); } .stats dt.attn::before, .group.attn::before { background: var(--attn); }",
+    ".group { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--ink); }",
+    "ul.food li::marker { color: var(--food); } ul.attn li::marker { color: var(--attn); }",
+    ".notes.tight { margin-top: 2px; }",
+    ".others { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }",
+    ".others li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; background: #fff; border-radius: 8px; }",
+    ".others li.head { background: none; padding: 0 8px; font-size: 12px; color: var(--muted); }",
+    ".others img { width: 56px; height: 56px; object-fit: contain; background: var(--stage); border-radius: 6px; max-width: none; border: 0; }",
+    ".others img.scene { object-fit: cover; }",
+    ".others .who { display: flex; flex-direction: column; min-width: 0; font-size: 13px; line-height: 1.3; }",
+    ".others .who a { color: var(--ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }",
+    ".others .who span { color: var(--muted); } .others .who small { color: var(--ink); font-size: 12px; }",
+    ".others .bars { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }",
     "label { font-weight: 500; }",
     "input[type='text'] { display: block; width: 100%; margin-top: 4px; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: 14px/1.4 var(--body); color: var(--ink); background: #fff; }",
     "textarea { width: 100%; min-height: 80px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 14px/1.4 var(--body); color: var(--ink); background: #fff; }",
@@ -361,6 +410,7 @@
     "button { font: 500 14px var(--body); cursor: pointer; border-radius: 8px; padding: 8px 12px; border: 1px solid var(--line); background: #fff; color: var(--ink); line-height: 1.2; }",
     "button.primary { background: var(--crimson); border-color: var(--crimson); color: #fff; }",
     "button.pine { background: var(--pine); border-color: var(--pine); color: #fff; }",
+    "button.attn { background: var(--attn); border-color: var(--attn); color: #fff; }",
     "button.chip { padding: 4px 10px; border-radius: 999px; font-size: 13px; background: #f7efe5; }",
     "button.danger { color: var(--bad); }",
     "button:disabled { opacity: .6; cursor: progress; }",
@@ -427,23 +477,27 @@
           '<button type="button" class="chip" data-sample="pst">пост</button><button type="button" class="chip" data-sample="igr">игра</button>' +
           '<button type="button" class="chip" data-sample="pst" data-old="1">несвежий пост</button><button type="button" class="chip" data-sample="igr" data-old="1">просроченная игра</button></div>'
         : '<label>Ссылка на сообщение<input type="text" inputmode="url" autocomplete="off" data-id="text" placeholder="https://rehaze.ru/viewtopic.php?pid=…"></label>') +
-      '<div class="row"><button type="submit" class="primary" data-id="send">Отдать зверю</button><button type="button" class="pine" data-id="scratch">Почесать</button><span class="saving" data-id="saving"></span></div>' +
+      '<div class="row"><button type="submit" class="primary" data-id="send">Отдать зверю</button><button type="button" class="attn" data-id="scratch">Почесать</button><span class="saving" data-id="saving"></span></div>' +
       '<p class="result" data-id="result" role="status"></p>' +
       (debug
-        ? '<p class="legend">Метки в любом регистре, где угодно в тексте: <code>MYS</code> мысль, <code>ZAY</code> заявка, <code>PST</code> игровой пост, <code>IGR</code> игра. <code>OLD</code> делает еду несвежей, а игру просроченной. Один и тот же текст второй раз не принимается.</p>'
-        : '<ul class="notes legend">' +
-          "<li>Пост в House of wax или Ghost ship: сыт 3 дня, приманивает беглеца.</li>" +
-          "<li>Заявка в теме «разыскиваются»: сыт 2 дня.</li>" +
-          "<li>Мысль в Happy death day: сыт 1 день.</li>" +
-          "<li>Сообщение в Truth or dare: игра, внимания хватит на 2 дня.</li>" +
-          "<li>Посты и заявки годятся сегодняшние и вчерашние, мысли и игры только сегодняшние. Старее значит несвежая еда или просроченная игра.</li>" +
-          "<li>Принимаются только свои сообщения, каждое один раз.</li></ul>") +
+        ? '<div class="legend"><p class="group food">Еда</p><ul class="notes tight food"><li><code>PST</code> игровой пост: сыт 3 дня, приманивает беглеца</li><li><code>ZAY</code> заявка: сыт 2 дня</li><li><code>MYS</code> мысль: сыт 1 день</li></ul>' +
+          '<p class="group attn">Внимание</p><ul class="notes tight attn"><li><code>IGR</code> игра: внимания хватит на 2 дня</li><li>кнопка «Почесать»: на 1 день</li></ul>' +
+          '<p class="legend">Метки в любом регистре, где угодно в тексте. <code>OLD</code> делает еду несвежей, а игру просроченной. Один и тот же текст второй раз не принимается.</p></div>'
+        : '<div class="legend"><p class="group food">Еда</p><ul class="notes tight food">' +
+          "<li>Пост в House of wax или Ghost ship: сыт 3 дня, приманивает беглеца</li>" +
+          "<li>Заявка в теме «разыскиваются»: сыт 2 дня</li>" +
+          "<li>Мысль в Happy death day: сыт 1 день</li></ul>" +
+          '<p class="group attn">Внимание</p><ul class="notes tight attn">' +
+          "<li>Сообщение в Truth or dare: внимания хватит на 2 дня</li>" +
+          "<li>Кнопка «Почесать»: на 1 день</li></ul>" +
+          '<p class="legend">Посты и заявки годятся сегодняшние и вчерашние, мысли и игры только сегодняшние. Старее значит несвежая еда или просроченная игра. Принимаются только свои сообщения, каждое один раз.</p></div>') +
       "</form></section>" +
       '<section class="card"><h2>Управление</h2><div class="row">' +
       (debug ? '<button type="button" data-id="skip">Пропустить день</button><button type="button" data-id="auto">Идеальный уход до 31-го</button>' : "") +
       '<button type="button" class="danger" data-id="reset">Начать заново с тем же зверем</button></div></section>' +
       "</div></div>" +
       '<section class="card"><h2>Журнал</h2><ol class="log" data-id="log"></ol></section>' +
+      '<section class="card" data-id="othersCard" hidden><h2>Звери других игроков</h2><div data-id="others"></div></section>' +
       '<section class="card"><details><summary>Все картинки зверя</summary><div class="gallery" data-id="gallery"></div></details></section>' +
       '<section class="card"><details><summary>Что в тесте додумано</summary><ul class="notes">' +
       "<li>Новый зверь сразу ждёт первую кормёжку, внимание в день заведения уже засчитано.</li>" +
@@ -475,7 +529,11 @@
     box.innerHTML = '<div class="wrap"><p class="msg">Питомник просыпается…</p></div>';
     var self = this;
     Store.load(mode).then(function (d) {
-      if (d && d.v === 2 && PETS[d.pet] && d.s) { self.data = d; self.startGame(); }
+      if (d && d.v === 2 && PETS[d.pet] && d.s) {
+        self.data = d;
+        if (!d.key) { d.key = randomKey(); self.queueSave(); } else self.queuePush();
+        self.startGame();
+      }
       else self.showChooser();
     });
   }
@@ -492,7 +550,7 @@
           '<div class="row"><button type="button" class="primary" data-id="take">Взять</button><button type="button" data-id="back">Назад</button></div>';
         self.$("back").addEventListener("click", function () { confirm.hidden = true; grid.hidden = false; });
         self.$("take").addEventListener("click", function () {
-          self.data = { v: 2, pet: k, s: newPet(k, self.mode) };
+          self.data = { v: 2, pet: k, s: newPet(k, self.mode), key: randomKey() };
           self.queueSave();
           self.startGame();
         });
@@ -507,6 +565,46 @@
     this.buildGallery();
     this.render();
     if (!this.timer) this.timer = setInterval(function () { self.tick(); }, 1000);
+    if (Shared.on() && !this.othersTimer) {
+      this.$("othersCard").hidden = false;
+      this.loadOthers();
+      this.othersTimer = setInterval(function () { self.loadOthers(); }, 5 * 60000);
+      setInterval(function () { self.renderOthers(); }, 15000);
+    }
+  };
+  Widget.prototype.queuePush = function () {
+    var self = this;
+    clearTimeout(this.pushTimer);
+    this.pushTimer = setTimeout(function () { Shared.push(self.mode, self.data); }, 1500);
+  };
+  Widget.prototype.loadOthers = function () {
+    var self = this;
+    Shared.list(this.mode).then(function (pets) { self.others = pets; self.othersSig = null; self.renderOthers(); });
+  };
+  Widget.prototype.renderOthers = function () {
+    var box = this.$("others");
+    if (!box || this.others === undefined) return;
+    if (this.others === null) { box.innerHTML = '<p class="legend">Общая таблица не ответила, попробую позже.</p>'; return; }
+    var me = String(window.UserID), clock = this.clock;
+    var rows = this.others.filter(function (p) { return String(p.user_id) !== me && PETS[p.pet] && p.state && typeof p.state === "object"; }).map(function (p) {
+      var st = JSON.parse(JSON.stringify(p.state));
+      st.log = []; st.eaten = [];
+      var target = clock.day(st), guard = 0;
+      while (st.day < target && guard++ < LAST_DAY) nextDay(st, true);
+      var v = view(st), away = !!st.runaway;
+      var fed = away ? 0 : Math.max(0, Math.min(3, st.fedUntil - st.day + 1));
+      var attn = away ? 0 : Math.max(0, Math.min(2, st.attnUntil - st.day + 1));
+      return { id: String(p.user_id), name: String(p.name || "Игрок " + p.user_id), pet: p.pet, key: v.key, text: v.text, fed: fed, attn: attn };
+    }).sort(function (a, b) { return a.name.localeCompare(b.name, "ru"); });
+    var sig = JSON.stringify(rows);
+    if (sig === this.othersSig) return;
+    this.othersSig = sig;
+    if (!rows.length) { box.innerHTML = '<p class="legend">Пока больше никто зверя не завёл.</p>'; return; }
+    box.innerHTML = '<ol class="others"><li class="head"><span>Зверь</span><span>Хозяин</span><span>Еда · внимание</span></li>' + rows.map(function (r) {
+      return '<li><img src="' + sprite(r.pet, r.key) + '" alt="" loading="lazy"' + (r.key === "runaway" ? ' class="scene"' : "") + ">" +
+        '<div class="who"><a href="/profile.php?id=' + encodeURIComponent(r.id) + '" target="_top">' + esc(r.name) + "</a><span>" + esc(PETS[r.pet].name) + "</span><small>" + esc(r.text) + "</small></div>" +
+        '<div class="bars" title="Сытость и внимание">' + meter(r.fed, 3, "food") + meter(r.attn, 2, "attn") + "</div></li>";
+    }).join("") + "</ol>";
   };
   Widget.prototype.$ = function (id) { return this.root.querySelector('[data-id="' + id + '"]'); };
   Widget.prototype.state = function () { return this.data.s; };
@@ -516,6 +614,7 @@
     this.saveTimer = setTimeout(function () {
       var el = self.$("saving"); if (el) el.textContent = "сохраняю…";
       Store.save(self.mode, self.data).then(function (ok) { if (el) el.textContent = ok ? "" : "не сохранилось, попробую при следующем действии"; });
+      self.queuePush();
     }, 400);
   };
   Widget.prototype.tick = function () {
@@ -628,18 +727,15 @@
     if (this.preview) this.$("previewText").textContent = "Просмотр картинки «" + (LABELS[this.preview] || P.short[this.preview]) + "»";
 
     var h = hungerDay(s), l = lonelyDay(s), rows = [];
-    var meter = function (n, max) { var out = '<span class="meter" aria-hidden="true">'; for (var i = 0; i < max; i++) out += '<i class="' + (i < n ? "on" : "") + '"></i>'; return out + "</span>"; };
     var pill = function (t, tone) { return '<span class="pill ' + (tone || "") + '">' + esc(t) + "</span>"; };
-    if (s.runaway) rows.push(["Где", pill("в бегах с " + s.runaway.day + "-го дня", "bad")]);
-    else {
-      rows.push(["Где", isFinal(s) ? pill("дома, с подарком", "good") : pill("дома", "good")]);
-      rows.push(["Сытость", h < 1 ? meter(s.fedUntil - s.day + 1, 3) + " сыт по " + s.fedUntil + "-й день" : pill("голоден " + h + "-й день из 2", h >= 2 ? "bad" : "warn")]);
-      rows.push(["Внимание", l < 1 ? meter(s.attnUntil - s.day + 1, 2) + " хватит по " + s.attnUntil + "-й день" : pill("скучает " + l + "-й день из 2", l >= 2 ? "bad" : "warn")]);
-    }
-    rows.push(["Просроченные игры", s.staleGames + " из 2 " + (s.sulkDay === s.day ? pill("обижен до полуночи", "bad") : "")]);
-    rows.push(["Мысли подряд", meter(s.streak, 10) + " " + s.streak + " из 10 " + (s.bored ? pill("скучает", "warn") : "")]);
-    rows.push(["Здоровье", s.sick ? pill("несварение с " + s.sick.since + "-го дня", "bad") + " мысль " + (s.sick.thought ? "была" : "нужна") + ", почёсывание " + (s.sick.scratch ? "было" : "нужно") : pill("здоров", "good")]);
-    this.$("stats").innerHTML = rows.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("");
+    if (s.runaway) rows.push(["Состояние", pill("в бегах с " + s.runaway.day + "-го дня", "bad"), ""]);
+    else rows.push(["Состояние", pill(isFinal(s) ? "дома, с подарком" : "дома", "good") + " " +
+      (s.sick ? pill("несварение с " + s.sick.since + "-го дня", "bad") + " мысль " + (s.sick.thought ? "была" : "нужна") + ", почёсывание " + (s.sick.scratch ? "было" : "нужно") : pill("здоров", "good")), ""]);
+    if (!s.runaway) rows.push(["Сытость", h < 1 ? meter(s.fedUntil - s.day + 1, 3, "food") + " сыт по " + s.fedUntil + "-й день" : pill("голоден " + h + "-й день из 2", h >= 2 ? "bad" : "warn"), "food"]);
+    rows.push(["Мысли подряд", meter(s.streak, 10, "food long") + " " + s.streak + " из 10 " + (s.bored ? pill("скучает", "warn") : ""), "food"]);
+    if (!s.runaway) rows.push(["Внимание", l < 1 ? meter(s.attnUntil - s.day + 1, 2, "attn") + " хватит по " + s.attnUntil + "-й день" : pill("скучает " + l + "-й день из 2", l >= 2 ? "bad" : "warn"), "attn"]);
+    rows.push(["Просроченные игры", s.staleGames + " из 2 " + (s.sulkDay === s.day ? pill("обижен до полуночи", "bad") : ""), "attn"]);
+    this.$("stats").innerHTML = rows.map(function (r) { return '<dt class="' + r[2] + '">' + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("");
 
     this.$("log").innerHTML = s.log.slice().reverse().map(function (e) {
       return '<li class="' + e.tone + '"><time>' + e.day + "-й день</time><span>" + esc(e.text) + "</span></li>";
@@ -677,7 +773,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.3.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.0" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
