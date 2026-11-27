@@ -50,29 +50,29 @@
       name: "Йольский кот", petted: "Мурчит и щурится", playing: "Гоняет клубок",
       idle: { normal: "Чинно сидит в шарфе", idle1: "Проверяет носки: у кого нет обновок", idle2: "Сбивает шар с ёлки", idle3: "Сидит в коробке у свечки" },
       short: { idle1: "носки", idle2: "ёлка", idle3: "коробка" }, shift: 0,
-      quirk: "Ласковый кусь", quirkPic: false // quirkPic: true, когда появится sprites/<зверь>/quirk.webp
+      quirk: "Ласковый кусь", quirkPic: true // картинка: sprites/<зверь>/quirk.webp
     },
     yeti: {
       name: "Йети", petted: "Жмурится от удовольствия", playing: "Подкидывает снежок",
       idle: { normal: "Стоит и улыбается клыками", idle1: "Любуется своим следом", idle2: "Лепит снеговика, похожего на себя", idle3: "Ловит снежинки языком" },
       short: { idle1: "след", idle2: "снеговик", idle3: "снежинки" }, shift: 2,
-      quirk: "Отряхнулся снегом прямо на вас", quirkPic: false
+      quirk: null // временно выключено, будет «Отряхнулся снегом прямо на вас»
     },
     haber: {
       name: "Хабергайс", petted: "Жмурится и звенит колокольчиком", playing: "Играет с бумажным фонариком",
       idle: { normal: "Стоит и позвякивает колокольчиком", idle1: "Ухает на луну с забора", idle2: "Щёлкает челюстью, как кастаньетами", idle3: "Жуёт овёс из снопа" },
       short: { idle1: "луна", idle2: "челюсть", idle3: "овёс" }, shift: 1,
-      quirk: "Щёлк деревянной челюстью", quirkPic: false
+      quirk: null // временно выключено, будет «Щёлк деревянной челюстью»
     },
     pig: {
       name: "Золотой поросёнок", petted: "Хрюкает от удовольствия", playing: "Катает грецкий орех",
       idle: { normal: "Стоит и позвякивает колокольчиком", idle1: "Любуется своим отражением на стене", idle2: "Пересчитывает карповую чешую, как монетки", idle3: "Валяется в снегу и оставляет золотой отпечаток" },
       short: { idle1: "отражение", idle2: "чешуя", idle3: "снег" }, shift: 3,
-      quirk: "Требует чесать пузико", quirkPic: false
+      quirk: null // временно выключено, будет «Требует чесать пузико»
     }
   };
   var KEYS = ["normal", "hungry", "lonely", "petted", "playing", "full", "bored", "sick", "sulk", "idle1", "idle2", "idle3", "final", "runaway"];
-  var LABELS = { normal: "обычный", hungry: "голоден", lonely: "одинок", petted: "поглажен", playing: "играет", full: "не лезет", bored: "скучает", sick: "болеет", sulk: "обиделся", final: "финал", runaway: "побег" };
+  var LABELS = { quirk: "причуда", normal: "обычный", hungry: "голоден", lonely: "одинок", petted: "поглажен", playing: "играет", full: "не лезет", bored: "скучает", sick: "болеет", sulk: "обиделся", final: "финал", runaway: "побег" };
 
   /* ---------- Мелочи ---------- */
   function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
@@ -985,7 +985,7 @@
     var self = this, P = PETS[this.data.pet];
     var g = this.$("gallery");
     if (!g) return;
-    g.innerHTML = KEYS.map(function (k) {
+    g.innerHTML = KEYS.concat(P.quirkPic ? ["quirk"] : []).map(function (k) {
       return '<button type="button" data-key="' + k + '"><img src="' + sprite(self.data.pet, k) + '" alt="" loading="lazy"><span>' + (LABELS[k] || P.short[k]) + "</span></button>";
     }).join("");
     g.querySelectorAll("button").forEach(function (b) {
@@ -1078,7 +1078,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.1" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
