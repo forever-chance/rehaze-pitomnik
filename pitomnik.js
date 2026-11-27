@@ -346,7 +346,7 @@
     var gameHelps = s.attnUntil < Math.min(LAST_DAY, day + 1);
     var petHelps = s.attnUntil < day || !!(s.sick && !s.sick.scratch);
     return {
-      send: !fed ? { text: "Отдать зверю" } : gameHelps ? { split: true, tag: "накормлен", text: "Поиграть" } : { lock: true, text: "Зверь накормлен" },
+      send: !fed ? { text: "Отдать зверю" } : gameHelps ? { lock: true, text: "Зверь сыт", tag: "Поиграть" } : { lock: true, text: "Зверь сыт" },
       pet: petHelps ? { text: "Погладить" } : { lock: true, text: "Зверь доволен" }
     };
   }
@@ -420,7 +420,7 @@
     ".stats dt.food::before, .stats dt.attn::before, .group::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }",
     ".stats dt.food::before, .group.food::before { background: var(--food); } .stats dt.attn::before, .group.attn::before { background: var(--attn); }",
     ".hint { font-size: 13px; color: var(--muted); }",
-    ".duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }",
+    ".duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; margin-top: 8px; }",
     ".half { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }",
     ".half > button { align-self: stretch; }",
     ".half p { margin: 0; } .half .group { color: var(--ink); margin-top: 4px; } .half .group::before { display: none; }",
@@ -458,9 +458,8 @@
     "button.done:disabled { opacity: 1; cursor: default; }",
     "button.primary.done { background: #f4e1e3; border-color: #f4e1e3; color: var(--food); }",
     "button.attn.done { background: #dcebdf; border-color: #dcebdf; color: var(--attn); }",
-    "button.primary.split { padding: 0; display: flex; align-items: stretch; overflow: hidden; background: var(--attn); border-color: var(--attn); }",
-    ".split .tag { display: flex; align-items: center; padding: 0 7px; background: #f4e1e3; color: var(--food); font-size: 11px; white-space: nowrap; }",
-    ".split .main { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 8px 6px; color: #fff; white-space: nowrap; }",
+    ".btnwrap { position: relative; display: flex; flex-direction: column; }",
+    "button.playtag { position: absolute; top: -11px; right: -6px; padding: 3px 11px; border-radius: 999px; font: 600 12px/1.3 var(--body); background: var(--attn); border: 2px solid #fffaf4; color: #fff; box-shadow: 0 1px 3px rgba(43, 30, 37, .18); }",
     "button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }",
     ".legend { font-size: 13px; color: var(--muted); margin: 0; }",
     "code { font: 600 13px ui-monospace, Menlo, monospace; background: #f1e4d4; padding: 0 4px; border-radius: 4px; color: var(--ink); }",
@@ -527,7 +526,8 @@
         : '<input type="text" inputmode="url" autocomplete="off" data-id="text" aria-label="Ссылка на сообщение" placeholder="Вставьте ссылку в ссылкоприемник">') +
       '<p class="result" data-id="result" role="status"></p>' +
       '<div class="duo">' +
-      '<div class="half food"><button type="submit" class="primary" data-id="send">Отдать зверю</button>' +
+      '<div class="half food"><div class="btnwrap"><button type="submit" class="primary" data-id="send">Отдать зверю</button>' +
+      '<button type="submit" class="playtag" data-id="playtag" hidden>Поиграть</button></div>' +
       '<p class="group">Что дает зверю насытиться:</p><ul class="notes tight food">' +
       (debug
         ? "<li><code>MYS</code> сообщение во флуде — на 1 день</li><li><code>ZAY</code> заявка в «нужных» — на 2 дня</li><li><code>PST</code> игровой пост — на 3 дня</li>"
@@ -693,15 +693,16 @@
     var self = this;
     this.$("recv").addEventListener("submit", function (e) {
       e.preventDefault();
-      var input = self.$("text"), send = self.$("send");
+      var input = self.$("text"), send = self.$("send"), tag = self.$("playtag");
       var done = function (r) {
         self.showResult(r);
         if (r.ok) input.value = "";
         self.preview = null; self.queueSave(); self.render();
       };
-      if (send.disabled) return;
+      var bs = buttonStates(self.state());
+      if (self.checking || (bs.send.lock && !bs.send.tag)) return;
       if (self.mode === "minutes") { self.tick(); done(receive(self.state(), input.value)); return; }
-      self.checking = true; send.disabled = true;
+      self.checking = true; send.disabled = true; tag.disabled = true;
       self.showResult({ text: "Проверяю ссылку…", tone: "" });
       checkLink(input.value).then(function (c) {
         self.checking = false; self.render();
@@ -788,14 +789,12 @@
     this.$("preview").hidden = !this.preview;
     if (this.preview) this.$("previewText").textContent = "Просмотр картинки «" + (LABELS[this.preview] || P.short[this.preview]) + "»";
 
-    var bs = buttonStates(s), send = this.$("send"), pet = this.$("scratch");
-    var sk = JSON.stringify(bs.send);
-    if (send.dataset.k !== sk) {
-      send.dataset.k = sk;
-      send.className = "primary" + (bs.send.lock ? " done" : "") + (bs.send.split ? " split" : "");
-      send.innerHTML = bs.send.split ? '<span class="tag">' + bs.send.tag + '</span><span class="main">' + bs.send.text + "</span>" : esc(bs.send.text);
-    }
+    var bs = buttonStates(s), send = this.$("send"), pet = this.$("scratch"), tag = this.$("playtag");
+    send.className = "primary" + (bs.send.lock ? " done" : "");
+    if (send.textContent !== bs.send.text) send.textContent = bs.send.text;
     send.disabled = !!bs.send.lock || !!this.checking;
+    tag.hidden = !bs.send.tag;
+    tag.disabled = !!this.checking;
     pet.className = "attn" + (bs.pet.lock ? " done" : "");
     if (pet.textContent !== bs.pet.text) pet.textContent = bs.pet.text;
     pet.disabled = !!bs.pet.lock;
@@ -847,7 +846,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.8" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.9" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
