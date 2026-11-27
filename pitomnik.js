@@ -64,7 +64,7 @@
     }
   };
   var KEYS = ["normal", "hungry", "lonely", "petted", "playing", "full", "bored", "sick", "sulk", "idle1", "idle2", "idle3", "final", "runaway"];
-  var LABELS = { normal: "обычный", hungry: "голоден", lonely: "одинок", petted: "почёсан", playing: "играет", full: "не лезет", bored: "скучает", sick: "болеет", sulk: "обиделся", final: "финал", runaway: "побег" };
+  var LABELS = { normal: "обычный", hungry: "голоден", lonely: "одинок", petted: "поглажен", playing: "играет", full: "не лезет", bored: "скучает", sick: "болеет", sulk: "обиделся", final: "финал", runaway: "побег" };
 
   /* ---------- Мелочи ---------- */
   function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
@@ -165,10 +165,15 @@
     var s = {
       pet: key, day: 1, fedUntil: 0, attnUntil: 1, streak: 0, bored: false, sick: null, runaway: null,
       reaction: null, staleGames: 0, sulkDay: null, eaten: [], log: [],
-      start: Date.now(), pausedAt: null, adoptDay: mskDayIndex(Date.now())
+      start: Date.now(), pausedAt: null, adoptDay: mskDayIndex(Date.now()), cal: mode === "days" ? "real" : "dec"
     };
     say(s, "Зверь заведён в питомнике и ждёт первую кормёжку.", "");
     return s;
+  }
+  // Номер игрового дня → дата. В суточной версии даты настоящие, в минутной декабрьские.
+  function dateOf(s, n, short) {
+    var t = s.cal === "real" ? (s.adoptDay + n - 1) * 86400000 : Date.UTC(2026, 11, n);
+    return new Date(t).toLocaleDateString("ru-RU", { day: "numeric", month: short ? "short" : "long", timeZone: "UTC" }).replace(/\.$/, "");
   }
   function say(s, text, tone) { s.log.push({ day: s.day, text: text, tone: tone || "" }); if (s.log.length > 60) s.log.splice(0, s.log.length - 60); return { text: text, tone: tone || "" }; }
   function hungerDay(s) { return s.day - s.fedUntil; }
@@ -187,7 +192,7 @@
     }
     if (s.sick && s.day >= s.sick.since + 2) {
       if (s.sick.thought && s.sick.scratch) { s.sick = null; log("Диета закончилась, зверь здоров.", "good"); }
-      else if (s.day === s.sick.since + 2) log("Двое суток прошли, но за диету не было мысли или почёсывания. Зверь всё ещё болеет.", "warn");
+      else if (s.day === s.sick.since + 2) log("Двое суток прошли, но за диету не было мысли или поглаживания. Зверь всё ещё болеет.", "warn");
     }
     if (!s.runaway) {
       var h = hungerDay(s), l = lonelyDay(s);
@@ -200,8 +205,8 @@
       }
     }
     if (s.day === LAST_DAY) {
-      if (s.runaway) say(s, "31-й день: зверь в бегах, подарка не будет.", "bad");
-      else say(s, "31-й день: зверь вырос, нарядился и принёс подарок.", "good");
+      if (s.runaway) say(s, "Последний день, " + dateOf(s, s.day) + ": зверь в бегах, подарка не будет.", "bad");
+      else say(s, "Последний день, " + dateOf(s, s.day) + ": зверь вырос, нарядился и принёс подарок.", "good");
     }
   }
 
@@ -218,7 +223,7 @@
       return result(false, say(s, "Беглеца приманивает только свежий игровой пост.", "warn"));
     }
     if (s.sulkDay === s.day) return result(false, say(s, "Сидит спиной: обижен до полуночи и от еды отворачивается.", "warn"));
-    if (s.fedUntil >= s.day) { s.reaction = "full"; return result(false, say(s, "Не лезет: сыт по " + s.fedUntil + "-й день.", "warn")); }
+    if (s.fedUntil >= s.day) { s.reaction = "full"; return result(false, say(s, "Не лезет: сыт по " + dateOf(s, s.fedUntil) + ".", "warn")); }
     if (stale) {
       if (!s.sick) { s.sick = { since: s.day, thought: false, scratch: false }; s.reaction = null; return result(true, say(s, "Несвежая еда (" + f.label + "): несварение. Двое суток диеты, кормить только мыслями.", "bad")); }
       return result(false, say(s, "Несвежая еда не кормит, а зверь и так болеет.", "warn"));
@@ -227,7 +232,7 @@
     if (type === "thought" && s.bored && !s.sick) { s.reaction = "bored"; return result(false, say(s, "Мысли надоели. Нужна заявка или игровой пост.", "warn")); }
     s.fedUntil = Math.min(LAST_DAY, s.day + f.days - 1);
     s.reaction = null;
-    var msg = "Съел: " + f.label + ". Сыт по " + s.fedUntil + "-й день.";
+    var msg = "Съел: " + f.label + ". Сыт по " + dateOf(s, s.fedUntil) + ".";
     if (type === "thought") {
       s.streak += 1;
       if (s.sick) s.sick.thought = true;
@@ -252,17 +257,17 @@
     if (s.sulkDay === s.day) return result(false, say(s, "Сидит спиной: обижен до полуночи и играть не хочет.", "warn"));
     s.attnUntil = Math.max(s.attnUntil, Math.min(LAST_DAY, s.day + 1));
     s.reaction = "playing";
-    return result(true, say(s, "Поиграли. Внимания хватит по " + s.attnUntil + "-й день.", "good"));
+    return result(true, say(s, "Поиграли. Внимания хватит по " + dateOf(s, s.attnUntil) + ".", "good"));
   }
 
   function scratch(s) {
     if (isFinal(s)) return say(s, "Финал: зверь уже принёс подарок.", "");
-    if (s.runaway) return say(s, "Чесать некого: зверь в бегах.", "warn");
-    if (s.sulkDay === s.day) return say(s, "Сидит спиной: обижен до полуночи и чесать себя не даёт.", "warn");
+    if (s.runaway) return say(s, "Гладить некого: зверь в бегах.", "warn");
+    if (s.sulkDay === s.day) return say(s, "Сидит спиной: обижен до полуночи и гладить себя не даёт.", "warn");
     s.attnUntil = Math.max(s.attnUntil, s.day);
     s.reaction = "petted";
     if (s.sick) s.sick.scratch = true;
-    return say(s, "Почёсан. Внимания хватит по " + s.attnUntil + "-й день.", "good");
+    return say(s, "Поглажен. Внимания хватит по " + dateOf(s, s.attnUntil) + ".", "good");
   }
 
   function receive(s, raw) {
@@ -317,7 +322,7 @@
         var type = kindOf(p);
         if (!type) return { error: "Это сообщение не из игровых разделов, мыслей, игр или темы заявок. Такое зверь не ест." };
         var today = mskDayIndex(Date.now()), postDay = mskDayIndex(Number(p.posted) * 1000);
-        var stale = (type === "post" || type === "claim") ? postDay < today - 1 : postDay < today;
+        var stale = postDay < today - 1; // годятся сегодняшние и вчерашние сообщения любого вида
         var where = type === "post" ? " из " + SOURCES.postForums[String(p.forum_id)] : "";
         return { type: type, stale: stale, key: "p" + pid, label: cap(KIND_LABEL[type]) + where + ", " + dayWord(postDay, today) + "." };
       })
@@ -327,7 +332,7 @@
   function sickNeeds(k) {
     var need = [];
     if (!k.thought) need.push("мысль");
-    if (!k.scratch) need.push("почесать");
+    if (!k.scratch) need.push("погладить");
     return need.length ? ", ещё нужно: " + need.join(" и ") : ", всё для лечения есть";
   }
   function meter(n, max, cls) {
@@ -339,7 +344,7 @@
   function view(s) {
     var P = PETS[s.pet];
     if (isFinal(s)) return { key: "final", text: "Вырос, нарядился и принёс подарок. Здесь будет сообщение с подарком." };
-    if (s.runaway) return { key: "runaway", text: "В бегах с " + s.runaway.day + "-го дня. Приманить можно только игровым постом." };
+    if (s.runaway) return { key: "runaway", text: "В бегах с " + dateOf(s, s.runaway.day) + ". Приманить можно только игровым постом." };
     if (s.sulkDay === s.day) return { key: "sulk", text: "Обиделся на просроченную игру и до полуночи сидит спиной" };
     if (s.reaction === "petted") return { key: "petted", text: P.petted };
     if (s.reaction === "playing") return { key: "playing", text: P.playing };
@@ -359,7 +364,7 @@
   var CSS = [
     ":host { all: initial; display: block; max-width: 400px; margin: 12px auto;",
     "  --paper: #f3ebe1; --stage: #fcf1e5; --ink: #2b1e25; --muted: #6c5a60; --line: #e2d3c3;",
-    "  --crimson: #8f2235; --pine: #2f5243; --gold: #a8792a; --food: #b07a1c; --attn: #3d6a8c; --good: #2f6b4a; --warn: #9a5f0f; --bad: #a3283a;",
+    "  --crimson: #8f2235; --pine: #2f5243; --gold: #a8792a; --food: #a3283a; --attn: #3a7a4f; --good: #2f6b4a; --warn: #9a5f0f; --bad: #a3283a;",
     "  --display: 'Unbounded', 'Arial Black', system-ui, sans-serif; --body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; }",
     "* { box-sizing: border-box; }",
     "[hidden] { display: none !important; }",
@@ -398,9 +403,18 @@
     ".stats dt.food::before, .stats dt.attn::before, .group::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }",
     ".stats dt.food::before, .group.food::before { background: var(--food); } .stats dt.attn::before, .group.attn::before { background: var(--attn); }",
     ".hint { font-size: 13px; color: var(--muted); }",
+    ".duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }",
+    ".half { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }",
+    ".half > button { align-self: stretch; }",
+    ".half p { margin: 0; } .half .group { color: var(--ink); margin-top: 4px; } .half .group::before { display: none; }",
+    ".result:empty { display: none; }",
+    ".half ul.notes { margin: 0; padding-left: 16px; color: var(--ink); }",
+    ".common { font-size: 13px; line-height: 1.4; color: var(--ink); border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }",
+    ".common p { margin: 0; }",
+    "@media (max-width: 340px) { .duo { grid-template-columns: 1fr; } }",
     ".legend > p.legend { margin-top: 6px; }",
     ".group { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--ink); }",
-    "ul.food li::marker { color: var(--food); } ul.attn li::marker { color: var(--attn); }",
+    "ul.food li::marker { color: var(--food); font-size: 1.2em; } ul.attn li::marker { color: var(--attn); font-size: 1.2em; }",
     ".notes.tight { margin-top: 2px; }",
     ".others { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }",
     ".others li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; background: #fff; border-radius: 8px; }",
@@ -412,7 +426,7 @@
     ".others .who span { color: var(--muted); } .others .who small { color: var(--ink); font-size: 12px; }",
     ".others .bars { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }",
     "label { font-weight: 500; }",
-    "input[type='text'] { display: block; width: 100%; margin-top: 4px; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: 14px/1.4 var(--body); color: var(--ink); background: #fff; }",
+    "input[type='text'] { display: block; width: 100%; margin: 0; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: 14px/1.4 var(--body); color: var(--ink); background: #fff; }",
     "textarea { width: 100%; min-height: 80px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 14px/1.4 var(--body); color: var(--ink); background: #fff; }",
     ".row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }",
     "button { font: 500 14px var(--body); cursor: pointer; border-radius: 8px; padding: 8px 12px; border: 1px solid var(--line); background: #fff; color: var(--ink); line-height: 1.2; }",
@@ -484,21 +498,31 @@
           '<button type="button" class="chip" data-sample="mys">мысль</button><button type="button" class="chip" data-sample="zay">заявка</button>' +
           '<button type="button" class="chip" data-sample="pst">пост</button><button type="button" class="chip" data-sample="igr">игра</button>' +
           '<button type="button" class="chip" data-sample="pst" data-old="1">несвежий пост</button><button type="button" class="chip" data-sample="igr" data-old="1">просроченная игра</button></div>'
-        : '<label>Ссылка на сообщение<input type="text" inputmode="url" autocomplete="off" data-id="text" placeholder="https://rehaze.ru/viewtopic.php?pid=…"></label>') +
-      '<div class="row"><button type="submit" class="primary" data-id="send">Отдать зверю</button><button type="button" class="attn" data-id="scratch">Почесать</button><span class="saving" data-id="saving"></span></div>' +
+        : '<input type="text" inputmode="url" autocomplete="off" data-id="text" aria-label="Ссылка на сообщение" placeholder="Ссылка на сообщение">') +
       '<p class="result" data-id="result" role="status"></p>' +
+      '<div class="duo">' +
+      '<div class="half food"><button type="submit" class="primary" data-id="send">Отдать зверю</button>' +
+      '<p class="group">Что дает зверю насытиться:</p><ul class="notes tight food">' +
       (debug
-        ? '<div class="legend"><p class="group food">Еда</p><ul class="notes tight food"><li><code>PST</code> игровой пост: сыт 3 дня, приманивает беглеца</li><li><code>ZAY</code> заявка: сыт 2 дня</li><li><code>MYS</code> мысль: сыт 1 день</li></ul>' +
-          '<p class="group attn">Внимание</p><ul class="notes tight attn"><li><code>IGR</code> игра: внимания хватит на 2 дня</li><li>кнопка «Почесать»: на 1 день</li></ul>' +
-          '<p class="legend">Метки в любом регистре, где угодно в тексте. <code>OLD</code> делает еду несвежей, а игру просроченной. Один и тот же текст второй раз не принимается.</p></div>'
-        : '<div class="legend"><p class="group food">Еда</p><ul class="notes tight food">' +
-          "<li>Пост в House of wax или Ghost ship: сыт 3 дня, приманивает беглеца</li>" +
-          "<li>Заявка в теме «разыскиваются»: сыт 2 дня</li>" +
-          "<li>Мысль в Happy death day: сыт 1 день</li></ul>" +
-          '<p class="group attn">Внимание</p><ul class="notes tight attn">' +
-          "<li>Сообщение в Truth or dare: внимания хватит на 2 дня</li>" +
-          "<li>Кнопка «Почесать»: на 1 день</li></ul>" +
-          '<p class="legend">Посты и заявки годятся сегодняшние и вчерашние, мысли и игры только сегодняшние. Старее значит несвежая еда или просроченная игра. Принимаются только свои сообщения, каждое один раз.</p></div>') +
+        ? "<li><code>MYS</code> сообщение во флуде — на 1 день</li><li><code>ZAY</code> заявка в «нужных» — на 2 дня</li><li><code>PST</code> игровой пост — на 3 дня</li>"
+        : "<li>сообщение во флуде — на 1 день</li><li>заявка в «нужных» — на 2 дня</li><li>игровой пост — на 3 дня</li>") +
+      "</ul>" +
+      "<p>Кормим только сегодняшними или вчерашними сообщениями и постами, иначе у зверика начнется несварение, и два дня он пробудет на щадящей диете из мыслей.</p>" +
+      "<p>Одна кормежка — одна ссылка, второй раз она не сработает.</p>" +
+      "<p>После 10 мыслей подряд зверику приедается однообразная еда и он захочет чего-нибудь другого.</p>" +
+      "<p>Дважды не поевший зверик сбегает и приманивается обратно только постами.</p></div>" +
+      '<div class="half attn"><button type="button" class="attn" data-id="scratch">Погладить</button>' +
+      '<p class="group">Что не дает зверю заскучать:</p><ul class="notes tight attn">' +
+      "<li>поглаживание — на 1 день</li>" +
+      (debug ? "<li><code>IGR</code> сообщение в разделе игр и интерактивов — на 2 дня</li>" : "<li>сообщение в разделе игр и интерактивов — на 2 дня</li>") +
+      "</ul>" +
+      "<p>Если ссылка на сообщение в играх старее сегодняшней или вчерашней, зверик обижается и отворачивается на один день, отказываясь от знаков внимания и еды, но прогресс на этот день сохраняется.</p>" +
+      "<p>Оставленный без внимания зверик огорчается и сбегает, а потом приманивается только на самое вкусное — пост.</p></div>" +
+      "</div>" +
+      '<div class="common"><p>Принимаются только свои сообщения, каждое один раз.</p>' +
+      "<p>31 декабря ваш питомец нарядится и в знак благодарности принесет вам гостинец, а его изображение увековечится у вас в иконках.</p>" +
+      (debug ? '<p class="legend">Отладка: метки в любом регистре, где угодно в тексте. <code>OLD</code> делает еду несвежей, а игру просроченной.</p>' : "") +
+      '<span class="saving" data-id="saving"></span></div>' +
       "</form></section>" +
       '<section class="card"><h2>Управление</h2><div class="row">' +
       (debug ? '<button type="button" data-id="skip">Пропустить день</button><button type="button" data-id="auto">Идеальный уход до 31-го</button>' : "") +
@@ -510,7 +534,7 @@
       '<section class="card"><details><summary>Что в тесте додумано</summary><ul class="notes">' +
       "<li>Новый зверь сразу ждёт первую кормёжку, внимание в день заведения уже засчитано.</li>" +
       "<li>Вернувшийся беглец получает сытость и внимание на один день.</li>" +
-      "<li>Если за двое суток диеты не было мысли и почёсывания, болезнь тянется, пока они не появятся.</li>" +
+      "<li>Если за двое суток диеты не было мысли и поглаживания, болезнь тянется, пока они не появятся.</li>" +
       "<li>Вторая просроченная игра считается за весь цикл, а не за неделю.</li>" +
       "<li>На диете мысли кормят даже заскучавшего зверя, иначе ему нечего есть.</li>" +
       "<li>Зверь выбирается один раз; кнопка сброса начинает всё сначала с тем же зверем.</li>" +
@@ -539,6 +563,7 @@
     Store.load(mode).then(function (d) {
       if (d && d.v === 2 && PETS[d.pet] && d.s) {
         self.data = d;
+        if (!d.s.cal) d.s.cal = mode === "days" ? "real" : "dec";
         if (!d.key) { d.key = randomKey(); self.queueSave(); } else self.queuePush();
         self.startGame();
       }
@@ -593,10 +618,11 @@
     var box = this.$("others");
     if (!box || this.others === undefined) return;
     if (this.others === null) { box.innerHTML = '<p class="legend">Общая таблица не ответила, попробую позже.</p>'; return; }
-    var me = String(window.UserID), clock = this.clock;
+    var me = String(window.UserID), clock = this.clock, self = this;
     var rows = this.others.filter(function (p) { return String(p.user_id) !== me && PETS[p.pet] && p.state && typeof p.state === "object"; }).map(function (p) {
       var st = JSON.parse(JSON.stringify(p.state));
       st.log = []; st.eaten = [];
+      if (!st.cal) st.cal = self.mode === "days" ? "real" : "dec";
       var target = clock.day(st), guard = 0;
       while (st.day < target && guard++ < LAST_DAY) nextDay(st, true);
       var v = view(st), away = !!st.runaway;
@@ -696,9 +722,9 @@
         s.attnUntil = Math.max(s.attnUntil, s.day);
         nextDay(s, true);
       }
-      s.log.splice(s.log.length - 1, 0, { day: LAST_DAY, text: "Перемотка с " + from + "-го по 31-й день: пост раз в три дня и почёсывание каждый день.", tone: "" });
+      s.log.splice(s.log.length - 1, 0, { day: LAST_DAY, text: "Перемотка с " + dateOf(s, from) + " по " + dateOf(s, LAST_DAY) + ": пост раз в три дня и поглаживание каждый день.", tone: "" });
       s.start = (s.pausedAt || Date.now()) - (LAST_DAY - 1) * MINUTE_DAY_MS;
-      self.showResult({ text: "Перемотано до 31-го дня.", tone: "" });
+      self.showResult({ text: "Перемотано до последнего дня.", tone: "" });
       self.queueSave(); self.render();
     });
   };
@@ -736,17 +762,17 @@
 
     var h = hungerDay(s), l = lonelyDay(s), rows = [];
     var pill = function (t, tone) { return '<span class="pill ' + (tone || "") + '">' + esc(t) + "</span>"; };
-    if (s.runaway) rows.push(["Состояние", pill("в бегах с " + s.runaway.day + "-го дня", "bad"), ""]);
+    if (s.runaway) rows.push(["Состояние", pill("в бегах с " + dateOf(s, s.runaway.day), "bad"), ""]);
     else rows.push(["Состояние", pill(isFinal(s) ? "дома, с подарком" : "дома", "good") + " " +
-      (s.sick ? pill("несварение", "bad") + ' <span class="hint">с ' + s.sick.since + "-го дня" + sickNeeds(s.sick) + "</span>" : pill("здоров", "good")), ""]);
-    if (!s.runaway) rows.push(["Сытость", h < 1 ? meter(s.fedUntil - s.day + 1, 3, "food") + " сыт по " + s.fedUntil + "-й день" : pill("голоден " + h + "-й день из 2", h >= 2 ? "bad" : "warn"), "food"]);
+      (s.sick ? pill("несварение", "bad") + ' <span class="hint">с ' + dateOf(s, s.sick.since) + sickNeeds(s.sick) + "</span>" : pill("здоров", "good")), ""]);
+    if (!s.runaway) rows.push(["Сытость", h < 1 ? meter(s.fedUntil - s.day + 1, 3, "food") + " по " + dateOf(s, s.fedUntil) : pill("голоден " + h + "-й день из 2", h >= 2 ? "bad" : "warn"), "food"]);
     rows.push(["Мысли подряд", meter(s.streak, 10, "food long") + " " + s.streak + " из 10 " + (s.bored ? pill("скучает", "warn") : ""), "food"]);
-    if (!s.runaway) rows.push(["Внимание", l < 1 ? meter(s.attnUntil - s.day + 1, 2, "attn") + " по " + s.attnUntil + "-й день" : pill("скучает " + l + "-й день из 2", l >= 2 ? "bad" : "warn"), "attn"]);
+    if (!s.runaway) rows.push(["Внимание", l < 1 ? meter(s.attnUntil - s.day + 1, 2, "attn") + " по " + dateOf(s, s.attnUntil) : pill("скучает " + l + "-й день из 2", l >= 2 ? "bad" : "warn"), "attn"]);
     rows.push(["Просрочки", s.staleGames + " из 2 " + (s.sulkDay === s.day ? pill("обижен до полуночи", "bad") : ""), "attn"]);
     this.$("stats").innerHTML = rows.map(function (r) { return '<dt class="' + r[2] + '">' + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("");
 
     this.$("log").innerHTML = s.log.slice().reverse().map(function (e) {
-      return '<li class="' + e.tone + '"><time>' + e.day + "-й день</time><span>" + esc(e.text) + "</span></li>";
+      return '<li class="' + e.tone + '"><time>' + dateOf(s, e.day, true) + "</time><span>" + esc(e.text) + "</span></li>";
     }).join("");
 
     this.root.querySelectorAll(".gallery button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.key === self.preview)); });
@@ -781,7 +807,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.2" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
