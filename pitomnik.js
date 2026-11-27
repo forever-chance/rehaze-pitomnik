@@ -535,7 +535,8 @@
     "button.primary.done { background: #f4e1e3; border-color: #f4e1e3; color: var(--food); }",
     "button.attn.done { background: #dcebdf; border-color: #dcebdf; color: var(--attn); }",
     ".btnhint { margin: 0; font-size: 12px; line-height: 1.3; color: var(--attn); text-align: center; }",
-    "button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }",
+    "button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }",
+    "summary { outline: none; } summary:focus-visible { text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 4px; }",
     ".legend { font-size: 13px; color: var(--muted); margin: 0; }",
     "code { font: 600 13px ui-monospace, Menlo, monospace; background: #f1e4d4; padding: 0 4px; border-radius: 4px; color: var(--ink); }",
     ".result { font-size: 14px; min-height: 1.4em; margin: 0; font-weight: 500; }",
@@ -630,7 +631,7 @@
         '<button type="button" data-id="skip">Пропустить день</button><button type="button" data-id="auto">Идеальный уход до 31-го</button>' +
         '<button type="button" class="danger" data-id="reset">Начать заново с тем же зверем</button></div></section>' : "");
     var log = '<section class="card"><details data-id="logCut"><summary>Журнал</summary><ol class="log" data-id="log" style="margin-top:10px"></ol></details></section>';
-    var others = '<section class="card side" data-id="othersCard" hidden><details data-id="othersCut"><summary>Звери других игроков <span class="count" data-id="othersCount"></span></summary><div data-id="others"></div></details></section>';
+    var others = '<section class="card side" data-id="othersCard" hidden><details data-id="othersCut"><summary>Другие звери <span class="count" data-id="othersCount"></span></summary><div data-id="others"></div></details></section>';
     var extras = (debug ? '<section class="card"><details><summary>Все картинки зверя</summary><div class="gallery" data-id="gallery"></div></details></section>' +
       '<section class="card"><details><summary>Что в тесте додумано</summary><ul class="notes">' +
       "<li>Новый зверь сразу ждёт первую кормёжку, внимание в день заведения уже засчитано.</li>" +
@@ -1047,7 +1048,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.6.1" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.6.2" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
