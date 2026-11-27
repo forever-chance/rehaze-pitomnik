@@ -32,10 +32,10 @@
     thoughtForum: "10",                                // Happy death day
     gameForum: "11"                                    // Truth or dare
   };
-  // Раскладка на широком посте: 1 — всегда одна колонка, 2 или 3 — столько колонок, если хватает места.
-  // Для пробы можно задать в «HTML низ»: window.PITOMNIK_LAYOUT = 3;
-  var WIDE_LAYOUT = 1;
-  var WIDE_FROM = { 2: 760, 3: 940 }; // ширина поста, с которой включаются колонки
+  // Раскладка на широком посте: 2 — две колонки по 400 пикселей (своё слева, журнал и соседи справа),
+  // 1 — всегда одна колонка. Можно переопределить в «HTML низ»: window.PITOMNIK_LAYOUT = 1;
+  var WIDE_LAYOUT = 2;
+  var WIDE_FROM = { 2: 820, 3: 940 }; // ширина поста, с которой включаются колонки
   // Общая таблица (Google Apps Script, см. apps-script/Code.gs). Адрес можно задать здесь
   // или в «HTML низ» строкой window.PITOMNIK_SHARED_URL = "…" до подключения скрипта. Пусто — таблица выключена.
   var SHARED_URL = "";
@@ -397,7 +397,7 @@
     ".cols { display: grid; gap: 16px; align-items: start; }",
     ".colx { display: flex; flex-direction: column; gap: 16px; min-width: 0; }",
     ".lay-1 { max-width: 400px; margin: 0 auto; } .lay-1 .cols { grid-template-columns: minmax(0, 1fr); }",
-    ".lay-2 .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }",
+    ".lay-2 { max-width: 824px; margin: 0 auto; } .lay-2 .cols { grid-template-columns: repeat(2, minmax(0, 400px)); gap: 24px; justify-content: center; }",
     ".lay-3 .cols { grid-template-columns: repeat(3, minmax(0, 1fr)); }",
     "button.more { display: block; margin: 10px auto 0; font-size: 13px; padding: 6px 14px; border-radius: 999px; background: #f6eee5; border-color: #f6eee5; color: var(--ink); }",
     ".choose { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }",
@@ -448,11 +448,13 @@
     "ul.food li::marker { color: var(--food); font-size: 1.2em; } ul.attn li::marker { color: var(--attn); font-size: 1.2em; }",
     ".notes.tight { margin-top: 2px; }",
     ".others { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }",
-    ".others li { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 6px 8px; background: #fff; border-radius: 8px; text-align: center; min-width: 0; font-size: 12px; line-height: 1.3; }",
+    ".others li { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 6px 8px; background: rgba(255, 255, 255, .45); border-radius: 8px; text-align: center; min-width: 0; font-size: 12px; line-height: 1.3; color: var(--muted); transition: background .2s; }",
+    ".others li img, .others li .bars { opacity: .62; filter: saturate(.45); transition: opacity .2s, filter .2s; }",
+    ".others li:hover, .others li:focus-within { background: #fff; } .others li:hover img, .others li:hover .bars, .others li:focus-within img, .others li:focus-within .bars { opacity: 1; filter: none; }",
     ".others img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--stage); border-radius: 6px; max-width: none; border: 0; margin-bottom: 3px; }",
     ".others img.scene { object-fit: cover; }",
-    ".others a { color: var(--ink); font-weight: 600; font-size: 13px; text-decoration: none; overflow-wrap: break-word; hyphens: auto; max-width: 100%; }",
-    ".others .pet { color: var(--muted); } .others small { color: var(--ink); font-size: 11.5px; }",
+    ".others a { color: var(--ink); font-weight: 600; font-size: 13px; opacity: .85; text-decoration: none; overflow-wrap: break-word; hyphens: auto; max-width: 100%; }",
+    ".others .pet { color: var(--muted); } .others small { color: var(--muted); font-size: 11.5px; }",
     ".others .bars { display: flex; gap: 14px; justify-content: center; margin-top: auto; padding-top: 5px; } .others .meter { gap: 2px; } .others .meter i { width: 8px; }",
     "@media (max-width: 330px) { .others { grid-template-columns: repeat(2, minmax(0, 1fr)); } }",
     "label { font-weight: 500; }",
@@ -578,7 +580,7 @@
       "<li>Прогресс хранится в личном хранилище форума: у каждого игрока свой, виден с любого устройства.</li>" +
       "</ul></details></section>" : "");
     var cols = lay === 3 ? [[stage, stats], [recv, ctl], [log, others, extras]]
-      : lay === 2 ? [[stage, recv, ctl], [stats, log, others, extras]]
+      : lay === 2 ? [[stage, stats, recv, ctl], [log, others, extras]]
       : [[stage, stats, recv, ctl, log, others, extras]];
     return '<div class="wrap lay-' + (lay || 1) + '" lang="ru">' + header + '<div class="cols">' +
       cols.map(function (c) { return '<div class="colx">' + c.join("") + "</div>"; }).join("") + "</div></div>";
@@ -891,7 +893,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.1" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
