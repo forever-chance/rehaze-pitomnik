@@ -376,7 +376,7 @@
     var day = s.day;
     if (isFinal(s)) return { send: { lock: true, text: "Подарок принесён" }, pet: { lock: true, text: "Подарок принесён" }, inputOff: true };
     if (s.runaway) return { send: { text: "Приманить постом" }, pet: { lock: true, text: "Погладить" } };
-    // день обиды: всё замирает, тексты те же, ссылкоприёмник тоже неактивен
+    // день обиды: всё замирает, тексты те же, ссылкоприемник тоже неактивен
     if (s.sulkDay === day) return { send: { lock: true, text: "Отдать зверю" }, pet: { lock: true, text: "Погладить" }, inputOff: true };
     var fed = s.fedUntil >= day;
     var gameHelps = s.attnUntil < day; // подсказка про игру, только пока зверь не доволен
@@ -592,7 +592,7 @@
       '<div class="preview" data-id="preview" hidden><span data-id="previewText"></span><button type="button" data-id="previewClose">Вернуться к игре</button></div>' +
       "</section>";
     var stats = '<section class="card"><h2>Показатели</h2><dl class="stats" data-id="stats"></dl></section>';
-    var recv = '<section class="card"><h2>Ссылкоприёмник</h2><form data-id="recv" class="col" style="gap:10px">' +
+    var recv = '<section class="card"><h2>Ссылкоприемник</h2><form data-id="recv" class="col" style="gap:10px">' +
       (debug
         ? '<label>Текст вместо ссылки<textarea data-id="text" placeholder="Любой текст с меткой внутри, например: фываMYSолдж"></textarea></label>' +
           '<div class="row"><span class="legend">Примеры:</span>' +
