@@ -400,8 +400,9 @@
     ".colx { display: flex; flex-direction: column; gap: 16px; min-width: 0; }",
     ".lay-1 { max-width: 400px; margin: 0 auto; } .lay-1 .cols { grid-template-columns: minmax(0, 1fr); }",
     ".lay-c .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 400px) minmax(0, 1fr); gap: 24px; }",
-    ".lay-c .colx:last-child { max-width: 400px; container-type: inline-size; }",
+    ".lay-c .colx:first-child { max-width: 400px; width: 100%; justify-self: end; } .lay-c .colx:last-child { max-width: 400px; width: 100%; justify-self: start; container-type: inline-size; }",
     ".lay-c .others { grid-template-columns: repeat(2, minmax(0, 1fr)); }",
+    ".lay-c .log { max-height: 720px; }",
     "@container (min-width: 280px) { .lay-c .others { grid-template-columns: repeat(3, minmax(0, 1fr)); } }",
     "details > summary .count { color: var(--muted); font-family: var(--body); font-weight: 500; letter-spacing: 0; }",
     ".lay-2 { max-width: 824px; margin: 0 auto; } .lay-2 .cols { grid-template-columns: repeat(2, minmax(0, 400px)); gap: 24px; justify-content: center; }",
@@ -586,7 +587,7 @@
       (debug ? "<li>Время идёт и при закрытой странице: вернёшься через десять минут, пройдёт десять дней.</li>" : "<li>Первый день — день, когда зверь заведён, даты в тесте настоящие, а не декабрьские.</li><li>Ссылка проверяется через API форума: автор, раздел и дата поста по Москве.</li>") +
       "<li>Прогресс хранится в личном хранилище форума: у каждого игрока свой, виден с любого устройства.</li>" +
       "</ul></details></section>" : "");
-    var cols = lay === "c" ? [[], [header, stage, stats, recv, ctl], [log, others, extras]]
+    var cols = lay === "c" ? [[log], [header, stage, stats, recv, ctl], [others, extras]]
       : lay === "3" ? [[header, stage, stats], [recv, ctl], [log, others, extras]]
       : lay === "2" ? [[header, stage, stats, recv, ctl], [log, others, extras]]
       : [[header, stage, stats, recv, ctl, log, others, extras]];
@@ -673,24 +674,20 @@
       setInterval(function () { self.renderOthers(); }, 15000);
     }
   };
-  // Кат с соседями: по умолчанию закрыт, выбор игрока запоминается вместе со зверем.
-  // Открыли журнал — соседи сворачиваются; закрыли журнал — возвращаются, если были открыты.
+  // Каты журнала и соседей: по умолчанию закрыты, выбор игрока запоминается вместе со зверем
   Widget.prototype.bindCuts = function () {
-    var self = this, logCut = this.$("logCut"), oth = this.$("othersCut");
-    if (!oth) return;
-    var ui = this.data.ui || (this.data.ui = {});
-    var quiet = function (el, open) { if (el.open === open) return; self.silent = true; el.open = open; setTimeout(function () { self.silent = false; }, 0); };
-    this.quiet = quiet;
-    quiet(oth, !!ui.othersOpen);
-    oth.addEventListener("toggle", function () {
-      if (self.silent) return;
-      ui.othersOpen = oth.open;
-      if (oth.open && logCut.open) quiet(logCut, false);
-      self.queueSave();
-    });
-    logCut.addEventListener("toggle", function () {
-      if (self.silent) return;
-      quiet(oth, logCut.open ? false : !!ui.othersOpen);
+    var self = this, ui = this.data.ui || (this.data.ui = {});
+    [["logCut", "logOpen"], ["othersCut", "othersOpen"]].forEach(function (c) {
+      var el = self.$(c[0]);
+      if (!el) return;
+      el.open = !!ui[c[1]];
+      setTimeout(function () {
+        el.addEventListener("toggle", function () {
+          if (ui[c[1]] === el.open) return;
+          ui[c[1]] = el.open;
+          self.queueSave();
+        });
+      }, 0);
     });
   };
   Widget.prototype.queuePush = function () {
@@ -923,7 +920,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.3" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.4" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
