@@ -336,6 +336,20 @@
     if (!k.scratch) need.push("погладить");
     return need.length ? ", ещё нужно: " + need.join(" и ") : ", всё для лечения есть";
   }
+  // Что сейчас могут кнопки: кормить, играть, гладить или уже нечего
+  function buttonStates(s) {
+    var day = s.day;
+    if (isFinal(s)) return { send: { lock: true, text: "Подарок принесён" }, pet: { lock: true, text: "Подарок принесён" } };
+    if (s.runaway) return { send: { text: "Приманить постом" }, pet: { lock: true, text: "Зверь в бегах" } };
+    if (s.sulkDay === day) return { send: { lock: true, text: "Обижен до полуночи" }, pet: { lock: true, text: "Обижен" } };
+    var fed = s.fedUntil >= day;
+    var gameHelps = s.attnUntil < Math.min(LAST_DAY, day + 1);
+    var petHelps = s.attnUntil < day || !!(s.sick && !s.sick.scratch);
+    return {
+      send: !fed ? { text: "Отдать зверю" } : gameHelps ? { split: true, tag: "накормлен", text: "Поиграть" } : { lock: true, text: "Зверь накормлен" },
+      pet: petHelps ? { text: "Погладить" } : { lock: true, text: "Зверь доволен" }
+    };
+  }
   function meter(n, max, cls) {
     var out = '<span class="meter ' + (cls || "") + '" aria-hidden="true">';
     for (var i = 0; i < max; i++) out += '<i class="' + (i < n ? "on" : "") + '"></i>';
@@ -412,7 +426,8 @@
     ".half p { margin: 0; } .half .group { color: var(--ink); margin-top: 4px; } .half .group::before { display: none; }",
     ".result:empty { display: none; }",
     ".half ul.notes { margin: 0; padding-left: 16px; color: var(--ink); }",
-    ".half details > summary { font: 500 13px/1.4 var(--body); text-transform: none; letter-spacing: 0; color: var(--muted); margin-top: 2px; }",
+    ".half details { background: #f6eee5; border-radius: 8px; padding: 6px 10px; margin-top: 2px; }",
+    ".half details > summary { font: 500 13px/1.4 var(--body); text-transform: none; letter-spacing: 0; color: var(--muted); }",
     ".half details[open] > summary { margin-bottom: 4px; } .half details p + p { margin-top: 6px; }",
     ".common { font-size: 13px; line-height: 1.4; color: var(--ink); border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }",
     ".common p { margin: 0; }",
@@ -440,6 +455,12 @@
     "button.chip { padding: 4px 10px; border-radius: 999px; font-size: 13px; background: #f7efe5; }",
     "button.danger { color: var(--bad); }",
     "button:disabled { opacity: .6; cursor: progress; }",
+    "button.done:disabled { opacity: 1; cursor: default; }",
+    "button.primary.done { background: #f4e1e3; border-color: #f4e1e3; color: var(--food); }",
+    "button.attn.done { background: #dcebdf; border-color: #dcebdf; color: var(--attn); }",
+    "button.primary.split { padding: 0; display: flex; align-items: stretch; overflow: hidden; background: var(--attn); border-color: var(--attn); }",
+    ".split .tag { display: flex; align-items: center; padding: 0 7px; background: #f4e1e3; color: var(--food); font-size: 11px; white-space: nowrap; }",
+    ".split .main { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 8px 6px; color: #fff; white-space: nowrap; }",
     "button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }",
     ".legend { font-size: 13px; color: var(--muted); margin: 0; }",
     "code { font: 600 13px ui-monospace, Menlo, monospace; background: #f1e4d4; padding: 0 4px; border-radius: 4px; color: var(--ink); }",
@@ -503,7 +524,7 @@
           '<button type="button" class="chip" data-sample="mys">мысль</button><button type="button" class="chip" data-sample="zay">заявка</button>' +
           '<button type="button" class="chip" data-sample="pst">пост</button><button type="button" class="chip" data-sample="igr">игра</button>' +
           '<button type="button" class="chip" data-sample="pst" data-old="1">несвежий пост</button><button type="button" class="chip" data-sample="igr" data-old="1">просроченная игра</button></div>'
-        : '<input type="text" inputmode="url" autocomplete="off" data-id="text" aria-label="Ссылка на сообщение" placeholder="Ссылка на сообщение">') +
+        : '<input type="text" inputmode="url" autocomplete="off" data-id="text" aria-label="Ссылка на сообщение" placeholder="Вставьте ссылку в ссылкоприемник">') +
       '<p class="result" data-id="result" role="status"></p>' +
       '<div class="duo">' +
       '<div class="half food"><button type="submit" class="primary" data-id="send">Отдать зверю</button>' +
@@ -524,7 +545,7 @@
       "<p>Если ссылка на сообщение в играх старее сегодняшней, зверик обижается и отворачивается на один день, отказываясь от знаков внимания и еды, но прогресс на этот день сохраняется.</p>" +
       "<p>Оставленный без внимания зверик огорчается и сбегает, а потом приманивается только на самое вкусное — пост.</p></details></div>" +
       "</div>" +
-      '<div class="common"><p>Принимаются только свои сообщения, каждое один раз.</p>' +
+      '<div class="common"><p>Вставляем только свои сообщения, каждое один раз.</p>' +
       "<p>31 декабря ваш питомец нарядится и в знак благодарности принесет вам гостинец, а его изображение увековечится у вас в иконках.</p>" +
       (debug ? '<p class="legend">Отладка: метки в любом регистре, где угодно в тексте. <code>OLD</code> делает еду несвежей, а игру просроченной.</p>' : "") +
       '<span class="saving" data-id="saving"></span></div>' +
@@ -678,12 +699,12 @@
         if (r.ok) input.value = "";
         self.preview = null; self.queueSave(); self.render();
       };
-      if (self.mode === "minutes") { self.tick(); done(receive(self.state(), input.value)); return; }
       if (send.disabled) return;
-      send.disabled = true;
+      if (self.mode === "minutes") { self.tick(); done(receive(self.state(), input.value)); return; }
+      self.checking = true; send.disabled = true;
       self.showResult({ text: "Проверяю ссылку…", tone: "" });
       checkLink(input.value).then(function (c) {
-        send.disabled = false;
+        self.checking = false; self.render();
         if (c.error) { self.showResult({ text: c.error, tone: "warn" }); return; }
         self.tick();
         var s = self.state();
@@ -695,7 +716,7 @@
     this.root.querySelectorAll("[data-sample]").forEach(function (b) {
       b.addEventListener("click", function () { self.$("text").value = self.sample(b.dataset.sample, b.dataset.old); self.$("text").focus(); });
     });
-    this.$("scratch").addEventListener("click", function () { self.tick(); self.showResult(scratch(self.state())); self.preview = null; self.queueSave(); self.render(); });
+    this.$("scratch").addEventListener("click", function () { if (self.$("scratch").disabled) return; self.tick(); self.showResult(scratch(self.state())); self.preview = null; self.queueSave(); self.render(); });
     this.$("previewClose").addEventListener("click", function () { self.preview = null; self.render(); });
     var reset = this.$("reset"), armed = false;
     if (reset) reset.addEventListener("click", function () {
@@ -767,6 +788,18 @@
     this.$("preview").hidden = !this.preview;
     if (this.preview) this.$("previewText").textContent = "Просмотр картинки «" + (LABELS[this.preview] || P.short[this.preview]) + "»";
 
+    var bs = buttonStates(s), send = this.$("send"), pet = this.$("scratch");
+    var sk = JSON.stringify(bs.send);
+    if (send.dataset.k !== sk) {
+      send.dataset.k = sk;
+      send.className = "primary" + (bs.send.lock ? " done" : "") + (bs.send.split ? " split" : "");
+      send.innerHTML = bs.send.split ? '<span class="tag">' + bs.send.tag + '</span><span class="main">' + bs.send.text + "</span>" : esc(bs.send.text);
+    }
+    send.disabled = !!bs.send.lock || !!this.checking;
+    pet.className = "attn" + (bs.pet.lock ? " done" : "");
+    if (pet.textContent !== bs.pet.text) pet.textContent = bs.pet.text;
+    pet.disabled = !!bs.pet.lock;
+
     var h = hungerDay(s), l = lonelyDay(s), rows = [];
     var pill = function (t, tone) { return '<span class="pill ' + (tone || "") + '">' + esc(t) + "</span>"; };
     if (s.runaway) rows.push(["Состояние", pill("в бегах с " + dateOf(s, s.runaway.day), "bad"), ""]);
@@ -814,7 +847,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.7" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.8" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
