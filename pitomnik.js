@@ -521,9 +521,10 @@
     ".half details[open] > summary { margin-bottom: 4px; }",
     ".half details p { text-align: justify; hyphens: auto; -webkit-hyphens: auto; font-size: 12.5px; line-height: 1.45; }",
     ".half details p + p::before { content: ''; display: block; width: 36px; height: 1px; background: #d9c8b6; margin: 9px auto 8px; }",
-    "button.info { display: inline-flex; align-items: center; justify-content: center; width: 9px; height: 9px; padding: 0; margin-left: 3px; vertical-align: baseline; border-radius: 50%; border: 1px solid #ddd0c5; background: transparent; color: #c2b3a8; font: italic 600 6.5px/1 Georgia, serif; cursor: help; }",
-    "button.info { position: relative; top: -3.8px; } button.info::after { content: ''; position: absolute; inset: -9px; }",
+    "button.info { display: inline-flex; align-items: center; justify-content: center; width: 10px; height: 10px; padding: 0; margin-left: 3px; vertical-align: baseline; border-radius: 50%; border: 1px solid #ddd0c5; background: transparent; color: #c2b3a8; font: italic 600 7px/1 Georgia, serif; cursor: help; }",
+    "button.info { position: relative; top: -3.5px; } button.info::after { content: ''; position: absolute; inset: -9px; }",
     "button.info[aria-expanded='true'] { background: var(--attn); border-color: var(--attn); color: #fff; }",
+    ".half.food button.info[aria-expanded='true'] { background: var(--food); border-color: var(--food); }",
     ".tip { display: block; margin-top: 5px; padding: 5px 8px; border-radius: 6px; background: #f6eee5; color: var(--muted); font-size: 12px; line-height: 1.4; }",
     ".half button.chip.limit { display: block; margin: 8px auto 0; white-space: nowrap; font-size: 12px; padding: 3px 11px; }",
     ".common { font-size: 13px; line-height: 1.4; color: var(--ink); border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }",
@@ -594,6 +595,16 @@
     haber: "Ночной козлёнок-полусова с деревянной челюстью",
     pig: "Сияющий поросёнок из чешского сочельника"
   };
+  // Справочный кружок «i» после пункта списка; нажатие открывает подсказку под пунктом
+  function tipItem(text, tip) {
+    return "<li>" + text + '<button type="button" class="info" aria-label="Подсказка" aria-expanded="false" title="' + esc(tip) + '">i</button>' +
+      '<span class="tip" hidden>' + esc(tip) + "</span></li>";
+  }
+  var TIP_THOUGHT = "Только сегодняшнее, иначе у зверя будет несварение и понадобится диета";
+  var TIP_CLAIM = "Только сегодняшняя или вчерашняя, иначе у зверя будет несварение и понадобится диета";
+  var TIP_POST = "Только сегодняшний или вчерашний, иначе у зверя будет несварение и понадобится диета";
+  var TIP_GAME = "Только сегодняшнее, иначе зверь обидится и отвернётся на день";
+  var TIP_PET = "Чтобы гладить бесконечно, откройте «Пояснения» и найдите кнопку «Отключить лимит»";
   function modeTitle(mode) { return mode === "minutes" ? "Питомник · отладка, минуты" : "Питомник"; }
   function chooserTemplate(mode) {
     var cards = Object.keys(PETS).map(function (k) {
@@ -630,8 +641,8 @@
       '<p class="btnhint" data-id="sendhint" hidden></p>' +
       '<p class="group">Что дает зверю насытиться:</p><ul class="notes tight food">' +
       (debug
-        ? "<li><code>MYS</code> сообщение в разделе флуда — на 1 день</li><li><code>ZAY</code> заявка в «нужных» — на 2 дня</li><li><code>PST</code> игровой пост — на 3 дня</li>"
-        : "<li>сообщение в разделе флуда — на 1 день</li><li>заявка в «нужных» — на 2 дня</li><li>игровой пост — на 3 дня</li>") +
+        ? tipItem("<code>MYS</code> сообщение в разделе флуда — на 1 день", TIP_THOUGHT) + tipItem("<code>ZAY</code> заявка в «нужных» — на 2 дня", TIP_CLAIM) + tipItem("<code>PST</code> игровой пост — на 3 дня", TIP_POST)
+        : tipItem("сообщение в разделе флуда — на 1 день", TIP_THOUGHT) + tipItem("заявка в «нужных» — на 2 дня", TIP_CLAIM) + tipItem("игровой пост — на 3 дня", TIP_POST)) +
       "</ul><details><summary>Пояснения</summary>" +
       "<p>Кормим только свежим: сообщениями в разделе флуда за сегодня, заявками и постами за сегодня или вчера. Иначе у зверика начнется несварение, и два дня он пробудет на щадящей диете из мыслей.</p>" +
       "<p>Одна кормежка — одна ссылка, второй раз она не сработает.</p>" +
@@ -639,9 +650,8 @@
       "<p>Дважды не поевший зверик сбегает и приманивается обратно только постами.</p></details></div>" +
       '<div class="half attn"><button type="button" class="attn" data-id="scratch">Погладить</button>' +
       '<p class="group">Что не дает зверю заскучать:</p><ul class="notes tight attn">' +
-      '<li>поглаживание — на 1 день<button type="button" class="info" data-id="petInfo" aria-label="Подсказка" aria-expanded="false" title="Чтобы гладить бесконечно, откройте «Пояснения» и найдите кнопку «Отключить лимит»">i</button>' +
-      '<span class="tip" data-id="petTip" hidden>Чтобы гладить бесконечно, откройте «Пояснения» и найдите кнопку «Отключить лимит»</span></li>' +
-      (debug ? "<li><code>IGR</code> сообщение в разделе игр и интерактивов — на 2 дня</li>" : "<li>сообщение в разделе игр и интерактивов — на 2 дня</li>") +
+      tipItem("поглаживание — на 1 день", TIP_PET) +
+      tipItem((debug ? "<code>IGR</code> " : "") + "сообщение в разделе игр и интерактивов — на 2 дня", TIP_GAME) +
       "</ul><details><summary>Пояснения</summary>" +
       "<p>Если ссылка на сообщение в играх старее сегодняшней, зверик обижается и отворачивается на один день, отказываясь от знаков внимания и еды, но прогресс на этот день замораживается.</p>" +
       "<p>Вам хватит одного поглаживания зверя, чтобы он был довольным до конца дня, но если вам хочется гладить его чаще, вы можете отключить лимит поглаживаний в день; это не повлияет на количество дней довольства от поглаживаний." +
@@ -948,10 +958,12 @@
       self.tick(); self.showResult(scratch(self.state()));
  self.preview = null; self.queueSave(); self.render(); });
     this.$("previewClose").addEventListener("click", function () { self.preview = null; self.render(); });
-    this.$("petInfo").addEventListener("click", function () {
-      var tip = self.$("petTip"), info = self.$("petInfo");
-      tip.hidden = !tip.hidden;
-      info.setAttribute("aria-expanded", String(!tip.hidden));
+    this.root.querySelectorAll("button.info").forEach(function (info) {
+      info.addEventListener("click", function () {
+        var tip = info.nextElementSibling;
+        tip.hidden = !tip.hidden;
+        info.setAttribute("aria-expanded", String(!tip.hidden));
+      });
     });
     this.$("petLimit").addEventListener("click", function () {
       var ui = self.data.ui || (self.data.ui = {});
@@ -1091,7 +1103,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.6" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.7" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
