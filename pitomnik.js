@@ -32,10 +32,10 @@
     thoughtForum: "10",                                // Happy death day
     gameForum: "11"                                    // Truth or dare
   };
-  // Раскладка на широком посте: 2 — две колонки по 400 пикселей (своё слева, журнал и соседи справа),
-  // 1 — всегда одна колонка. Можно переопределить в «HTML низ»: window.PITOMNIK_LAYOUT = 1;
-  var WIDE_LAYOUT = 2;
-  var WIDE_FROM = { 2: 820, 3: 940 }; // ширина поста, с которой включаются колонки
+  // Раскладка на широком посте: "c" — колонка зверя по центру, журнал и соседи справа;
+  // 2 — две колонки рядом; 1 — всегда одна колонка. Переопределить: window.PITOMNIK_LAYOUT = 1;
+  var WIDE_LAYOUT = "c";
+  var WIDE_FROM = { c: 928, 2: 820, 3: 940 }; // ширина поста, с которой включаются колонки
   // Общая таблица (Google Apps Script, см. apps-script/Code.gs). Адрес можно задать здесь
   // или в «HTML низ» строкой window.PITOMNIK_SHARED_URL = "…" до подключения скрипта. Пусто — таблица выключена.
   var SHARED_URL = "";
@@ -383,13 +383,15 @@
 
   /* ---------- Оформление ---------- */
   var CSS = [
-    ":host { all: initial; display: block; max-width: 1100px; margin: 12px auto;",
+    ":host { all: initial; display: block; max-width: 1248px; margin: 12px auto;",
     "  --paper: #f3ebe1; --stage: #fcf1e5; --ink: #2b1e25; --muted: #6c5a60; --line: #e2d3c3;",
     "  --crimson: #8f2235; --pine: #2f5243; --gold: #a8792a; --food: #a3283a; --attn: #3a7a4f; --good: #2f6b4a; --warn: #9a5f0f; --bad: #a3283a;",
     "  --display: 'Unbounded', 'Arial Black', system-ui, sans-serif; --body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; }",
     "* { box-sizing: border-box; }",
     "[hidden] { display: none !important; }",
-    ".wrap { background: var(--paper); color: var(--ink); font: 15px/1.5 var(--body); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 16px; text-align: left; }",
+    ".wrap { color: var(--ink); font: 15px/1.5 var(--body); display: flex; flex-direction: column; gap: 16px; text-align: left; }",
+    ".panel, .colx:not(:empty) { background: var(--paper); border-radius: 16px; padding: 18px; }",
+    ".wrap.panel { max-width: 400px; margin: 0 auto; }",
     "header { display: flex; flex-direction: column; gap: 2px; }",
     "h1 { font: 700 18px/1.25 var(--display); margin: 0; color: var(--ink); }",
     "h2 { font: 500 13px/1.3 var(--display); margin: 0; letter-spacing: .02em; text-transform: uppercase; color: var(--pine); }",
@@ -397,6 +399,11 @@
     ".cols { display: grid; gap: 16px; align-items: start; }",
     ".colx { display: flex; flex-direction: column; gap: 16px; min-width: 0; }",
     ".lay-1 { max-width: 400px; margin: 0 auto; } .lay-1 .cols { grid-template-columns: minmax(0, 1fr); }",
+    ".lay-c .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 400px) minmax(0, 1fr); gap: 24px; }",
+    ".lay-c .colx:last-child { max-width: 400px; container-type: inline-size; }",
+    ".lay-c .others { grid-template-columns: repeat(2, minmax(0, 1fr)); }",
+    "@container (min-width: 280px) { .lay-c .others { grid-template-columns: repeat(3, minmax(0, 1fr)); } }",
+    "details > summary .count { color: var(--muted); font-family: var(--body); font-weight: 500; letter-spacing: 0; }",
     ".lay-2 { max-width: 824px; margin: 0 auto; } .lay-2 .cols { grid-template-columns: repeat(2, minmax(0, 400px)); gap: 24px; justify-content: center; }",
     ".lay-3 .cols { grid-template-columns: repeat(3, minmax(0, 1fr)); }",
     "button.more { display: block; margin: 10px auto 0; font-size: 13px; padding: 6px 14px; border-radius: 999px; background: #f6eee5; border-color: #f6eee5; color: var(--ink); }",
@@ -512,7 +519,7 @@
     var cards = Object.keys(PETS).map(function (k) {
       return '<button type="button" data-choose="' + k + '"><img src="' + sprite(k, "normal") + '" alt=""><b>' + PETS[k].name + "</b><small>" + PET_BLURB[k] + "</small></button>";
     }).join("");
-    return '<div class="wrap lay-1"><header><h1>' + modeTitle(mode) + '</h1><p class="sub">Выбери зверя. Выбор делается один раз, сменить зверя потом будет нельзя.</p></header>' +
+    return '<div class="wrap panel lay-1"><header><h1>' + modeTitle(mode) + '</h1><p class="sub">Выбери зверя. Выбор делается один раз, сменить зверя потом будет нельзя.</p></header>' +
       '<div class="choose" data-id="choose">' + cards + "</div>" +
       '<div class="card confirm" data-id="confirm" hidden></div></div>';
   }
@@ -566,8 +573,8 @@
     var ctl = (debug ? '<section class="card"><h2>Отладка</h2><div class="row">' +
         '<button type="button" data-id="skip">Пропустить день</button><button type="button" data-id="auto">Идеальный уход до 31-го</button>' +
         '<button type="button" class="danger" data-id="reset">Начать заново с тем же зверем</button></div></section>' : "");
-    var log = '<section class="card"><details><summary>Журнал</summary><ol class="log" data-id="log" style="margin-top:10px"></ol></details></section>';
-    var others = '<section class="card" data-id="othersCard" hidden><h2>Звери других игроков</h2><div data-id="others"></div></section>';
+    var log = '<section class="card"><details data-id="logCut"><summary>Журнал</summary><ol class="log" data-id="log" style="margin-top:10px"></ol></details></section>';
+    var others = '<section class="card side" data-id="othersCard" hidden><details data-id="othersCut"><summary>Звери других игроков <span class="count" data-id="othersCount"></span></summary><div data-id="others"></div></details></section>';
     var extras = (debug ? '<section class="card"><details><summary>Все картинки зверя</summary><div class="gallery" data-id="gallery"></div></details></section>' +
       '<section class="card"><details><summary>Что в тесте додумано</summary><ul class="notes">' +
       "<li>Новый зверь сразу ждёт первую кормёжку, внимание в день заведения уже засчитано.</li>" +
@@ -579,10 +586,11 @@
       (debug ? "<li>Время идёт и при закрытой странице: вернёшься через десять минут, пройдёт десять дней.</li>" : "<li>Первый день — день, когда зверь заведён, даты в тесте настоящие, а не декабрьские.</li><li>Ссылка проверяется через API форума: автор, раздел и дата поста по Москве.</li>") +
       "<li>Прогресс хранится в личном хранилище форума: у каждого игрока свой, виден с любого устройства.</li>" +
       "</ul></details></section>" : "");
-    var cols = lay === 3 ? [[stage, stats], [recv, ctl], [log, others, extras]]
-      : lay === 2 ? [[stage, stats, recv, ctl], [log, others, extras]]
-      : [[stage, stats, recv, ctl, log, others, extras]];
-    return '<div class="wrap lay-' + (lay || 1) + '" lang="ru">' + header + '<div class="cols">' +
+    var cols = lay === "c" ? [[], [header, stage, stats, recv, ctl], [log, others, extras]]
+      : lay === "3" ? [[header, stage, stats], [recv, ctl], [log, others, extras]]
+      : lay === "2" ? [[header, stage, stats, recv, ctl], [log, others, extras]]
+      : [[header, stage, stats, recv, ctl, log, others, extras]];
+    return '<div class="wrap lay-' + (lay || 1) + '" lang="ru"><div class="cols">' +
       cols.map(function (c) { return '<div class="colx">' + c.join("") + "</div>"; }).join("") + "</div></div>";
   }
 
@@ -601,8 +609,8 @@
     var box = document.createElement("div");
     this.root.appendChild(box);
     this.box = box;
-    if (window.UserID === 1) { box.innerHTML = '<div class="wrap"><p class="msg">Войди на форум, чтобы завести зверя.</p></div>'; return; }
-    box.innerHTML = '<div class="wrap"><p class="msg">Питомник просыпается…</p></div>';
+    if (window.UserID === 1) { box.innerHTML = '<div class="wrap panel"><p class="msg">Войди на форум, чтобы завести зверя.</p></div>'; return; }
+    box.innerHTML = '<div class="wrap panel"><p class="msg">Питомник просыпается…</p></div>';
     var self = this;
     Store.load(mode).then(function (d) {
       if (d && d.v === 2 && PETS[d.pet] && d.s) {
@@ -635,8 +643,8 @@
     });
   };
   Widget.prototype.layoutFor = function (w) {
-    var want = Number(window.PITOMNIK_LAYOUT || WIDE_LAYOUT);
-    return (want === 2 || want === 3) && w >= WIDE_FROM[want] ? want : 1;
+    var want = String(window.PITOMNIK_LAYOUT || WIDE_LAYOUT);
+    return WIDE_FROM[want] && w >= WIDE_FROM[want] ? want : "1";
   };
   Widget.prototype.startGame = function () {
     var self = this;
@@ -644,6 +652,7 @@
     this.lay = this.layoutFor(this.host.getBoundingClientRect().width);
     this.box.innerHTML = template(this.mode, this.data.pet, this.lay);
     if (kept) this.$("text").value = kept;
+    this.bindCuts();
     if (!this.resizeWatch && window.ResizeObserver) {
       this.resizeWatch = new ResizeObserver(function (en) {
         var lay = self.layoutFor(en[0].contentRect.width);
@@ -663,6 +672,26 @@
       this.othersTimer = setInterval(function () { self.loadOthers(); }, 5 * 60000);
       setInterval(function () { self.renderOthers(); }, 15000);
     }
+  };
+  // Кат с соседями: по умолчанию закрыт, выбор игрока запоминается вместе со зверем.
+  // Открыли журнал — соседи сворачиваются; закрыли журнал — возвращаются, если были открыты.
+  Widget.prototype.bindCuts = function () {
+    var self = this, logCut = this.$("logCut"), oth = this.$("othersCut");
+    if (!oth) return;
+    var ui = this.data.ui || (this.data.ui = {});
+    var quiet = function (el, open) { if (el.open === open) return; self.silent = true; el.open = open; setTimeout(function () { self.silent = false; }, 0); };
+    this.quiet = quiet;
+    quiet(oth, !!ui.othersOpen);
+    oth.addEventListener("toggle", function () {
+      if (self.silent) return;
+      ui.othersOpen = oth.open;
+      if (oth.open && logCut.open) quiet(logCut, false);
+      self.queueSave();
+    });
+    logCut.addEventListener("toggle", function () {
+      if (self.silent) return;
+      quiet(oth, logCut.open ? false : !!ui.othersOpen);
+    });
   };
   Widget.prototype.queuePush = function () {
     var self = this;
@@ -693,13 +722,14 @@
     if (sig === this.othersSig) return;
     this.othersSig = sig;
     if (!rows.length) { box.innerHTML = '<p class="legend">Пока больше никто зверя не завёл.</p>'; return; }
-    var total = rows.length, shown = this.othersAll ? rows : rows.slice(0, 9);
+    var total = rows.length, shown = this.othersAll ? rows : rows.slice(0, 12);
+    var cnt = this.$("othersCount"); if (cnt) cnt.textContent = total ? "(" + total + ")" : "";
     box.innerHTML = '<ol class="others">' + shown.map(function (r) {
       return '<li><img src="' + sprite(r.pet, r.key) + '" alt="' + esc(PETS[r.pet].name) + '" loading="lazy"' + (r.key === "runaway" ? ' class="scene"' : "") + ">" +
         '<a href="/profile.php?id=' + encodeURIComponent(r.id) + '" target="_top">' + esc(r.name) + '</a><span class="pet">' + esc(PETS[r.pet].name) + "</span><small>" + esc(r.text) + "</small>" +
         '<div class="bars" title="Сытость и внимание">' + meter(r.fed, 3, "food") + meter(r.attn, 2, "attn") + "</div></li>";
     }).join("") + "</ol>" +
-      (total > 9 ? '<button type="button" class="more" data-id="othersMore">' + (this.othersAll ? "Свернуть" : "Показать всех (" + total + ")") + "</button>" : "");
+      (total > 12 ? '<button type="button" class="more" data-id="othersMore">' + (this.othersAll ? "Свернуть" : "Показать всех (" + total + ")") + "</button>" : "");
     var more = box.querySelector('[data-id="othersMore"]');
     if (more) more.addEventListener("click", function () { self.othersAll = !self.othersAll; self.othersSig = null; self.renderOthers(); });
   };
@@ -869,7 +899,7 @@
     if (el.__pitomnik) return;
     el.__pitomnik = true;
     // Стили форума на хост-элемент действуют сильнее :host, поэтому рамки задаём инлайном.
-    [["display", "block"], ["box-sizing", "border-box"], ["width", "100%"], ["max-width", "1100px"], ["margin", "12px auto"], ["padding", "0"], ["float", "none"], ["clear", "both"]]
+    [["display", "block"], ["box-sizing", "border-box"], ["width", "100%"], ["max-width", "1248px"], ["margin", "12px auto"], ["padding", "0"], ["float", "none"], ["clear", "both"]]
       .forEach(function (d) { el.style.setProperty(d[0], d[1], "important"); });
     ensureFonts();
     new Widget(el, mode);
@@ -893,7 +923,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.1" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.3" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
