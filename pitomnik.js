@@ -339,9 +339,10 @@
   // Что сейчас могут кнопки: кормить, играть, гладить или уже нечего
   function buttonStates(s, hasText) {
     var day = s.day;
-    if (isFinal(s)) return { send: { lock: true, text: "Подарок принесён" }, pet: { lock: true, text: "Подарок принесён" } };
-    if (s.runaway) return { send: { text: "Приманить постом" }, pet: { lock: true, text: "Зверь в бегах" } };
-    if (s.sulkDay === day) return { send: { lock: true, text: "Обижен до полуночи" }, pet: { lock: true, text: "Обижен" } };
+    if (isFinal(s)) return { send: { lock: true, text: "Подарок принесён" }, pet: { lock: true, text: "Подарок принесён" }, inputOff: true };
+    if (s.runaway) return { send: { text: "Приманить постом" }, pet: { lock: true, text: "Погладить" } };
+    // день обиды: всё замирает, тексты те же, ссылкоприёмник тоже неактивен
+    if (s.sulkDay === day) return { send: { lock: true, text: "Отдать зверю" }, pet: { lock: true, text: "Погладить" }, inputOff: true };
     var fed = s.fedUntil >= day;
     var gameHelps = s.attnUntil < day; // подсказка про игру, только пока зверь не доволен
     var petHelps = s.attnUntil < day || !!(s.sick && !s.sick.scratch);
@@ -423,7 +424,7 @@
     ".hint { font-size: 13px; color: var(--muted); }",
     ".duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }",
     ".half { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }",
-    ".half > button { align-self: stretch; }",
+    ".half > button { align-self: stretch; padding-left: 6px; padding-right: 6px; }",
     ".half p { margin: 0; } .half .group { color: var(--ink); margin-top: 4px; } .half .group::before { display: none; }",
     ".result:empty { display: none; }",
     ".half ul.notes { margin: 0; padding-left: 16px; color: var(--ink); }",
@@ -457,6 +458,7 @@
     "button.danger { color: var(--bad); }",
     "button:disabled { opacity: .6; cursor: progress; }",
     "button.done:disabled { opacity: 1; cursor: default; }",
+    "input:disabled, textarea:disabled { background: #f6eee5; color: var(--muted); cursor: not-allowed; }",
     "button.primary.done { background: #f4e1e3; border-color: #f4e1e3; color: var(--food); }",
     "button.attn.done { background: #dcebdf; border-color: #dcebdf; color: var(--attn); }",
     ".btnhint { margin: 0; font-size: 12px; line-height: 1.3; color: var(--attn); text-align: center; }",
@@ -799,6 +801,7 @@
     if (this.preview) this.$("previewText").textContent = "Просмотр картинки «" + (LABELS[this.preview] || P.short[this.preview]) + "»";
 
     var input = this.$("text"), bs = buttonStates(s, !!input.value.trim()), send = this.$("send"), pet = this.$("scratch"), hint = this.$("sendhint");
+    input.disabled = !!bs.inputOff;
     send.className = "primary" + (bs.send.lock ? " done" : "");
     if (send.textContent !== bs.send.text) send.textContent = bs.send.text;
     send.disabled = !!bs.send.lock || !!this.checking;
@@ -855,7 +858,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.12" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.13" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
