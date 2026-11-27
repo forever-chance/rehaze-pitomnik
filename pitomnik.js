@@ -516,9 +516,12 @@
     ".half ul.notes li { position: relative; line-height: 1.4; margin: 0 0 4px; }",
     ".half ul.notes li::before { content: ''; position: absolute; left: -13px; top: calc(.7em - 3px); width: 6px; height: 6px; border-radius: 50%; }",
     ".half ul.food li::before { background: var(--food); } .half ul.attn li::before { background: var(--attn); }",
-    ".half details { background: #f6eee5; border-radius: 8px; padding: 6px 10px; margin-top: 2px; }",
+    ".half details { background: #f6eee5; border-radius: 8px; padding: 6px 8px; margin-top: 2px; }",
     ".half details > summary { font: 500 13px/1.4 var(--body); text-transform: none; letter-spacing: 0; color: var(--muted); }",
-    ".half details[open] > summary { margin-bottom: 4px; } .half details p + p { margin-top: 6px; }",
+    ".half details[open] > summary { margin-bottom: 4px; }",
+    ".half details p { text-align: justify; hyphens: auto; -webkit-hyphens: auto; font-size: 12.5px; line-height: 1.45; }",
+    ".half details p + p::before { content: ''; display: block; width: 36px; height: 1px; background: #d9c8b6; margin: 9px auto 8px; }",
+    ".half button.chip.limit { display: block; margin: 8px auto 0; white-space: nowrap; font-size: 12px; padding: 3px 11px; }",
     ".common { font-size: 13px; line-height: 1.4; color: var(--ink); border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }",
     ".common p { margin: 0; }",
     "@media (max-width: 340px) { .duo { grid-template-columns: 1fr; } }",
@@ -636,8 +639,8 @@
       (debug ? "<li><code>IGR</code> сообщение в разделе игр и интерактивов — на 2 дня</li>" : "<li>сообщение в разделе игр и интерактивов — на 2 дня</li>") +
       "</ul><details><summary>Пояснения</summary>" +
       "<p>Если ссылка на сообщение в играх старее сегодняшней, зверик обижается и отворачивается на один день, отказываясь от знаков внимания и еды, но прогресс на этот день замораживается.</p>" +
-      "<p>Вам хватит одного поглаживания зверя, чтобы он был довольным до конца дня, но если вам хочется гладить его чаще, вы можете отключить лимит поглаживаний в день; это не повлияет на количество дней довольства от поглаживаний.</p>" +
-      '<p><button type="button" class="chip" data-id="petLimit">Отключить лимит</button></p>' +
+      "<p>Вам хватит одного поглаживания зверя, чтобы он был довольным до конца дня, но если вам хочется гладить его чаще, вы можете отключить лимит поглаживаний в день; это не повлияет на количество дней довольства от поглаживаний." +
+      '<button type="button" class="chip limit" data-id="petLimit">Отключить лимит</button></p>' +
       "<p>Оставленный без внимания зверик огорчается и сбегает, а потом приманивается только на самое вкусное — пост.</p></details></div>" +
       "</div>" +
       '<div class="common"><p>Вставляем только свои сообщения.</p>' +
@@ -1078,7 +1081,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.1" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.2" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
