@@ -312,13 +312,36 @@
     if (f === SOURCES.gameForum) return "play";
     return null;
   }
-  function dayWord(postDay, today) {
-    if (postDay === today) return "сегодняшняя";
-    if (postDay === today - 1) return "вчерашняя";
+  function dayWord(postDay, today, masc) {
+    if (postDay === today) return masc ? "сегодняшний" : "сегодняшняя";
+    if (postDay === today - 1) return masc ? "вчерашний" : "вчерашняя";
     return "от " + new Date(postDay * 86400000).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" });
   }
   // Отдаёт { type, stale, key, label } или { error }
-  function checkLink(raw) {
+  // Твинки: номера профилей, чьи сообщения тоже кормят этого зверя
+  function parseAlts(text) {
+    var me = String(window.UserID), seen = {}, out = [];
+    String(text || "").split(/[^0-9]+/).forEach(function (x) {
+      if (!x || x === me || Number(x) <= 1 || seen[x] || out.length >= 10) return;
+      seen[x] = true; out.push(x);
+    });
+    return out;
+  }
+  var altNames = {};
+  function loadAltNames(ids) {
+    var need = ids.filter(function (id) { return !altNames[id]; });
+    if (!need.length || !Store.onForum()) return Promise.resolve();
+    return fetch("/api.php?method=users.get&user_id=" + need.join(","), { credentials: "same-origin" })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var list = j && j.response && (Array.isArray(j.response) ? j.response : j.response.users);
+        (list || []).forEach(function (u) { if (u && u.user_id && u.username) altNames[String(u.user_id)] = String(u.username); });
+      })
+      .catch(function () { /* без ников покажем номера */ });
+  }
+  function altLabel(id) { return altNames[id] || "профиль " + id; }
+
+  function checkLink(raw, alts) {
     if (!String(raw).trim()) return Promise.resolve({ error: "Вставь ссылку на сообщение." });
     var pid = parsePid(raw);
     if (!pid) return Promise.resolve({ error: "Нужна ссылка на само сообщение: в конце у неё #p и номер поста." });
@@ -328,14 +351,16 @@
       .then(function (j) {
         var p = j && j.response && j.response[0];
         if (!p) return { error: "Такого сообщения нет, или оно в закрытом разделе." };
-        if (Number(p.user_id) !== Number(window.UserID)) return { error: "Это сообщение написал(а) " + p.username + ". Зверю можно приносить только свои." };
+        var author = String(p.user_id), isAlt = (alts || []).indexOf(author) !== -1;
+        if (author !== String(window.UserID) && !isAlt) return { error: "Это сообщение написал(а) " + p.username + ". Зверю можно приносить только свои сообщения и сообщения своих твинков." };
+        if (isAlt && p.username) altNames[author] = String(p.username);
         var type = kindOf(p);
         if (!type) return { error: "Это сообщение не из игровых разделов, мыслей, игр или темы заявок. Такое зверь не ест." };
         var today = mskDayIndex(Date.now()), postDay = mskDayIndex(Number(p.posted) * 1000);
         // заявки и посты годятся сегодняшние и вчерашние, мысли и игры только сегодняшние
         var stale = (type === "post" || type === "claim") ? postDay < today - 1 : postDay < today;
         var where = type === "post" ? " из " + SOURCES.postForums[String(p.forum_id)] : "";
-        return { type: type, stale: stale, key: "p" + pid, label: cap(KIND_LABEL[type]) + where + ", " + dayWord(postDay, today) + "." };
+        return { type: type, stale: stale, key: "p" + pid, label: cap(KIND_LABEL[type]) + where + ", " + dayWord(postDay, today, type === "post") + (isAlt ? ", от твинка " + p.username : "") + "." };
       })
       .catch(function () { return { error: "Форум не ответил. Попробуй ещё раз." }; });
   }
@@ -421,6 +446,10 @@
     ".lay-c .log { max-height: 720px; }",
     ".othersbox.drag { resize: vertical; overflow: hidden; min-height: 120px; margin-top: 10px; padding-bottom: 2px; }",
     ".othersbox.drag .others { margin-top: 0; }",
+    ".altsfield { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; font-size: 13px; color: var(--ink); }",
+    ".confirm .hint { margin: 0; font-size: 12px; color: var(--muted); text-align: left; align-self: stretch; }",
+    ".altsline { color: var(--muted); }",
+    "button.linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--attn); text-decoration: underline; cursor: pointer; }",
     ".dragnote { margin: 1px 0 0; text-align: right; font-size: 10px; line-height: 1.2; color: var(--muted); opacity: .8; }",
     ".log li { background: rgba(255, 255, 255, .45); color: var(--muted); filter: saturate(.45); transition: filter .2s, background .2s, color .2s; }",
     ".log li:hover, .log li:focus { background: #fff; color: var(--ink); filter: none; outline: none; }",
@@ -591,7 +620,8 @@
       "<p>Если ссылка на сообщение в играх старее сегодняшней, зверик обижается и отворачивается на один день, отказываясь от знаков внимания и еды, но прогресс на этот день замораживается.</p>" +
       "<p>Оставленный без внимания зверик огорчается и сбегает, а потом приманивается только на самое вкусное — пост.</p></details></div>" +
       "</div>" +
-      '<div class="common"><p>Вставляем только свои сообщения, без твинков!</p>' +
+      '<div class="common"><p>Вставляем только свои сообщения.</p>' +
+      (debug ? "" : '<p class="altsline" data-id="altsLine"></p>') +
       "<p>31 декабря ваш питомец нарядится и в знак благодарности принесет вам гостинец, а его изображение увековечится у вас в иконках.</p>" +
       (debug ? '<p class="legend">Отладка: метки в любом регистре, где угодно в тексте. <code>OLD</code> делает еду несвежей, а игру просроченной.</p>' : "") +
       '<span class="saving" data-id="saving"></span></div>' +
@@ -658,10 +688,14 @@
         grid.hidden = true;
         confirm.hidden = false;
         confirm.innerHTML = '<img src="' + sprite(k, "normal") + '" alt=""><p><b>' + PETS[k].name + "</b>. Берёшь насовсем? Сменить зверя потом будет нельзя.</p>" +
+          (self.mode === "days" ? '<label class="altsfield">Твинки, если хотите, чтобы их сообщения тоже кормили этого зверя' +
+            '<input type="text" inputmode="numeric" autocomplete="off" data-id="altsInput" placeholder="номера профилей через запятую"></label>' +
+            '<p class="hint">Номер профиля — цифры в адресе профиля после <code>id=</code>. Можно оставить пустым и добавить потом.</p>' : "") +
           '<div class="row"><button type="button" class="primary" data-id="take">Взять</button><button type="button" data-id="back">Назад</button></div>';
         self.$("back").addEventListener("click", function () { confirm.hidden = true; grid.hidden = false; });
         self.$("take").addEventListener("click", function () {
-          self.data = { v: 2, pet: k, s: newPet(k, self.mode), key: randomKey() };
+          var ai = self.$("altsInput");
+          self.data = { v: 2, pet: k, s: newPet(k, self.mode), key: randomKey(), alts: ai ? parseAlts(ai.value) : [] };
           self.queueSave();
           self.startGame();
         });
@@ -679,6 +713,8 @@
     this.box.innerHTML = template(this.mode, this.data.pet, this.lay);
     if (kept) this.$("text").value = kept;
     this.bindCuts();
+    this.renderAlts();
+    if (this.data.alts && this.data.alts.length) loadAltNames(this.data.alts).then(function () { self.renderAlts(); });
     if (!this.resizeWatch && window.ResizeObserver) {
       this.resizeWatch = new ResizeObserver(function (en) {
         var lay = self.layoutFor(en[0].contentRect.width);
@@ -755,6 +791,24 @@
         }, 300);
       }).observe(ob);
     }
+  };
+  Widget.prototype.renderAlts = function () {
+    var line = this.$("altsLine"), self = this;
+    if (!line) return;
+    var alts = this.data.alts || [];
+    line.innerHTML = "Твинки, чьи сообщения тоже считаются: " + (alts.length ? alts.map(function (id) { return esc(altLabel(id)); }).join(", ") : "не указаны") +
+      ' · <button type="button" class="linkish" data-id="altsEdit">' + (alts.length ? "изменить" : "добавить") + "</button>";
+    this.$("altsEdit").addEventListener("click", function () {
+      line.innerHTML = '<input type="text" inputmode="numeric" autocomplete="off" data-id="altsEditInput" placeholder="номера профилей через запятую" value="' + esc(alts.join(", ")) + '">' +
+        '<span class="row" style="margin-top:6px"><button type="button" class="attn" data-id="altsSave">Сохранить</button><button type="button" data-id="altsCancel">Отмена</button></span>';
+      self.$("altsEditInput").focus();
+      self.$("altsCancel").addEventListener("click", function () { self.renderAlts(); });
+      self.$("altsSave").addEventListener("click", function () {
+        self.data.alts = parseAlts(self.$("altsEditInput").value);
+        self.queueSave();
+        loadAltNames(self.data.alts).then(function () { self.renderAlts(); });
+      });
+    });
   };
   Widget.prototype.queuePush = function () {
     var self = this;
@@ -837,7 +891,7 @@
       if (self.mode === "minutes") { self.tick(); done(receive(self.state(), input.value)); return; }
       self.checking = true; send.disabled = true;
       self.showResult({ text: "Проверяю ссылку…", tone: "" });
-      checkLink(input.value).then(function (c) {
+      checkLink(input.value, self.data.alts).then(function (c) {
         self.checking = false; self.render();
         if (c.error) { self.showResult({ text: c.error, tone: "warn" }); return; }
         self.tick();
@@ -992,7 +1046,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.14" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.6.0" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
