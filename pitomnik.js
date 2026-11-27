@@ -337,16 +337,17 @@
     return need.length ? ", ещё нужно: " + need.join(" и ") : ", всё для лечения есть";
   }
   // Что сейчас могут кнопки: кормить, играть, гладить или уже нечего
-  function buttonStates(s) {
+  function buttonStates(s, hasText) {
     var day = s.day;
     if (isFinal(s)) return { send: { lock: true, text: "Подарок принесён" }, pet: { lock: true, text: "Подарок принесён" } };
     if (s.runaway) return { send: { text: "Приманить постом" }, pet: { lock: true, text: "Зверь в бегах" } };
     if (s.sulkDay === day) return { send: { lock: true, text: "Обижен до полуночи" }, pet: { lock: true, text: "Обижен" } };
     var fed = s.fedUntil >= day;
-    var gameHelps = s.attnUntil < day; // плашка «Поиграть» только пока зверь не доволен
+    var gameHelps = s.attnUntil < day; // подсказка про игру, только пока зверь не доволен
     var petHelps = s.attnUntil < day || !!(s.sick && !s.sick.scratch);
     return {
-      send: !fed ? { text: "Отдать зверю" } : gameHelps ? { lock: true, text: "Зверь сыт", tag: "Поиграть" } : { lock: true, text: "Зверь сыт" },
+      // сытый зверь: кнопка бледная, пока поле пустое; вставили ссылку — снова «Отдать зверю»
+      send: !fed || hasText ? { text: "Отдать зверю" } : { lock: true, text: "Зверь сыт", hint: gameHelps ? "Вставьте ссылку, чтобы поиграть" : "" },
       pet: petHelps ? { text: "Погладить" } : { lock: true, text: "Зверь доволен" }
     };
   }
@@ -420,7 +421,7 @@
     ".stats dt.food::before, .stats dt.attn::before, .group::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }",
     ".stats dt.food::before, .group.food::before { background: var(--food); } .stats dt.attn::before, .group.attn::before { background: var(--attn); }",
     ".hint { font-size: 13px; color: var(--muted); }",
-    ".duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; margin-top: 8px; }",
+    ".duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }",
     ".half { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }",
     ".half > button { align-self: stretch; }",
     ".half p { margin: 0; } .half .group { color: var(--ink); margin-top: 4px; } .half .group::before { display: none; }",
@@ -456,11 +457,9 @@
     "button.danger { color: var(--bad); }",
     "button:disabled { opacity: .6; cursor: progress; }",
     "button.done:disabled { opacity: 1; cursor: default; }",
-    "button.primary.done.open { cursor: pointer; }",
     "button.primary.done { background: #f4e1e3; border-color: #f4e1e3; color: var(--food); }",
     "button.attn.done { background: #dcebdf; border-color: #dcebdf; color: var(--attn); }",
-    ".btnwrap { position: relative; display: flex; flex-direction: column; }",
-    "button.playtag { position: absolute; top: -11px; right: -6px; padding: 3px 11px; border-radius: 999px; font: 600 12px/1.3 var(--body); background: var(--attn); border: 2px solid #fffaf4; color: #fff; box-shadow: 0 1px 3px rgba(43, 30, 37, .18); }",
+    ".btnhint { margin: 0; font-size: 12px; line-height: 1.3; color: var(--attn); text-align: center; }",
     "button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }",
     ".legend { font-size: 13px; color: var(--muted); margin: 0; }",
     "code { font: 600 13px ui-monospace, Menlo, monospace; background: #f1e4d4; padding: 0 4px; border-radius: 4px; color: var(--ink); }",
@@ -527,8 +526,8 @@
         : '<input type="text" inputmode="url" autocomplete="off" data-id="text" aria-label="Ссылка на сообщение" placeholder="Вставьте ссылку в ссылкоприемник">') +
       '<p class="result" data-id="result" role="status"></p>' +
       '<div class="duo">' +
-      '<div class="half food"><div class="btnwrap"><button type="submit" class="primary" data-id="send">Отдать зверю</button>' +
-      '<button type="submit" class="playtag" data-id="playtag" hidden>Поиграть</button></div>' +
+      '<div class="half food"><button type="submit" class="primary" data-id="send">Отдать зверю</button>' +
+      '<p class="btnhint" data-id="sendhint" hidden></p>' +
       '<p class="group">Что дает зверю насытиться:</p><ul class="notes tight food">' +
       (debug
         ? "<li><code>MYS</code> сообщение во флуде — на 1 день</li><li><code>ZAY</code> заявка в «нужных» — на 2 дня</li><li><code>PST</code> игровой пост — на 3 дня</li>"
@@ -694,16 +693,16 @@
     var self = this;
     this.$("recv").addEventListener("submit", function (e) {
       e.preventDefault();
-      var input = self.$("text"), send = self.$("send"), tag = self.$("playtag");
+      var input = self.$("text"), send = self.$("send");
       var done = function (r) {
         self.showResult(r);
         if (r.ok) input.value = "";
         self.preview = null; self.queueSave(); self.render();
       };
-      var bs = buttonStates(self.state());
-      if (self.checking || (bs.send.lock && !bs.send.tag)) return;
+      var bs = buttonStates(self.state(), !!input.value.trim());
+      if (self.checking || bs.send.lock) return;
       if (self.mode === "minutes") { self.tick(); done(receive(self.state(), input.value)); return; }
-      self.checking = true; send.disabled = true; tag.disabled = true;
+      self.checking = true; send.disabled = true;
       self.showResult({ text: "Проверяю ссылку…", tone: "" });
       checkLink(input.value).then(function (c) {
         self.checking = false; self.render();
@@ -715,7 +714,9 @@
         done({ ok: r.ok, text: c.label + " " + r.text, tone: r.tone });
       });
     });
-    // Enter в поле работает так же, как нажатие: и на «Отдать зверю», и на плашку «Поиграть»
+    // Вставили ссылку — кнопка сразу оживает
+    this.$("text").addEventListener("input", function () { self.render(); });
+    // Enter в поле работает так же, как нажатие на «Отдать зверю»
     this.$("text").addEventListener("keydown", function (e) {
       if (e.key !== "Enter" || e.shiftKey || self.$("text").tagName === "TEXTAREA") return;
       e.preventDefault();
@@ -797,12 +798,12 @@
     this.$("preview").hidden = !this.preview;
     if (this.preview) this.$("previewText").textContent = "Просмотр картинки «" + (LABELS[this.preview] || P.short[this.preview]) + "»";
 
-    var bs = buttonStates(s), send = this.$("send"), pet = this.$("scratch"), tag = this.$("playtag");
-    send.className = "primary" + (bs.send.lock ? " done" : "") + (bs.send.tag ? " open" : "");
+    var input = this.$("text"), bs = buttonStates(s, !!input.value.trim()), send = this.$("send"), pet = this.$("scratch"), hint = this.$("sendhint");
+    send.className = "primary" + (bs.send.lock ? " done" : "");
     if (send.textContent !== bs.send.text) send.textContent = bs.send.text;
-    send.disabled = (!!bs.send.lock && !bs.send.tag) || !!this.checking; // с плашкой нажимается вся кнопка
-    tag.hidden = !bs.send.tag;
-    tag.disabled = !!this.checking;
+    send.disabled = !!bs.send.lock || !!this.checking;
+    hint.hidden = !bs.send.hint;
+    if (bs.send.hint && hint.textContent !== bs.send.hint) hint.textContent = bs.send.hint;
     pet.className = "attn" + (bs.pet.lock ? " done" : "");
     if (pet.textContent !== bs.pet.text) pet.textContent = bs.pet.text;
     pet.disabled = !!bs.pet.lock;
@@ -854,7 +855,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.11" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.12" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
