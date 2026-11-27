@@ -456,6 +456,7 @@
     "button.danger { color: var(--bad); }",
     "button:disabled { opacity: .6; cursor: progress; }",
     "button.done:disabled { opacity: 1; cursor: default; }",
+    "button.primary.done.open { cursor: pointer; }",
     "button.primary.done { background: #f4e1e3; border-color: #f4e1e3; color: var(--food); }",
     "button.attn.done { background: #dcebdf; border-color: #dcebdf; color: var(--attn); }",
     ".btnwrap { position: relative; display: flex; flex-direction: column; }",
@@ -714,6 +715,13 @@
         done({ ok: r.ok, text: c.label + " " + r.text, tone: r.tone });
       });
     });
+    // Enter в поле работает так же, как нажатие: и на «Отдать зверю», и на плашку «Поиграть»
+    this.$("text").addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" || e.shiftKey || self.$("text").tagName === "TEXTAREA") return;
+      e.preventDefault();
+      var form = self.$("recv");
+      if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit", { cancelable: true }));
+    });
     this.root.querySelectorAll("[data-sample]").forEach(function (b) {
       b.addEventListener("click", function () { self.$("text").value = self.sample(b.dataset.sample, b.dataset.old); self.$("text").focus(); });
     });
@@ -790,9 +798,9 @@
     if (this.preview) this.$("previewText").textContent = "Просмотр картинки «" + (LABELS[this.preview] || P.short[this.preview]) + "»";
 
     var bs = buttonStates(s), send = this.$("send"), pet = this.$("scratch"), tag = this.$("playtag");
-    send.className = "primary" + (bs.send.lock ? " done" : "");
+    send.className = "primary" + (bs.send.lock ? " done" : "") + (bs.send.tag ? " open" : "");
     if (send.textContent !== bs.send.text) send.textContent = bs.send.text;
-    send.disabled = !!bs.send.lock || !!this.checking;
+    send.disabled = (!!bs.send.lock && !bs.send.tag) || !!this.checking; // с плашкой нажимается вся кнопка
     tag.hidden = !bs.send.tag;
     tag.disabled = !!this.checking;
     pet.className = "attn" + (bs.pet.lock ? " done" : "");
@@ -846,7 +854,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.10" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.4.11" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
