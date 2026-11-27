@@ -450,7 +450,10 @@
     ".half > button { align-self: stretch; padding-left: 6px; padding-right: 6px; }",
     ".half p { margin: 0; } .half .group { color: var(--ink); margin-top: 4px; } .half .group::before { display: none; }",
     ".result:empty { display: none; }",
-    ".half ul.notes { margin: 0; padding-left: 16px; color: var(--ink); }",
+    ".half ul.notes { margin: 0; padding-left: 14px; list-style: none; color: var(--ink); }",
+    ".half ul.notes li { position: relative; line-height: 1.4; margin: 0 0 4px; }",
+    ".half ul.notes li::before { content: ''; position: absolute; left: -13px; top: calc(.7em - 3px); width: 6px; height: 6px; border-radius: 50%; }",
+    ".half ul.food li::before { background: var(--food); } .half ul.attn li::before { background: var(--attn); }",
     ".half details { background: #f6eee5; border-radius: 8px; padding: 6px 10px; margin-top: 2px; }",
     ".half details > summary { font: 500 13px/1.4 var(--body); text-transform: none; letter-spacing: 0; color: var(--muted); }",
     ".half details[open] > summary { margin-bottom: 4px; } .half details p + p { margin-top: 6px; }",
@@ -459,7 +462,7 @@
     "@media (max-width: 340px) { .duo { grid-template-columns: 1fr; } }",
     ".legend > p.legend { margin-top: 6px; }",
     ".group { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--ink); }",
-    "ul.food li::marker { color: var(--food); font-size: 1.2em; } ul.attn li::marker { color: var(--attn); font-size: 1.2em; }",
+    "ul.food li::marker { color: var(--food); } ul.attn li::marker { color: var(--attn); }",
     ".notes.tight { margin-top: 2px; }",
     ".others { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }",
     ".others li { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 6px 8px; background: rgba(255, 255, 255, .45); border-radius: 8px; text-align: center; min-width: 0; font-size: 12px; line-height: 1.3; color: var(--muted); transition: background .2s; }",
@@ -973,7 +976,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.12" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.13" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
