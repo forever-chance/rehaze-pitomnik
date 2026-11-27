@@ -274,9 +274,20 @@
     if (isFinal(s)) return say(s, "Финал: зверь уже принёс подарок.", "");
     if (s.runaway) return say(s, "Гладить некого: зверь в бегах.", "warn");
     if (s.sulkDay === s.day) return say(s, "Сидит спиной: обижен до полуночи и гладить себя не даёт.", "warn");
+    var extra = s.attnUntil >= s.day && !(s.sick && !s.sick.scratch); // внимание на сегодня уже есть
     s.attnUntil = Math.max(s.attnUntil, s.day);
     s.reaction = "petted";
     if (s.sick) s.sick.scratch = true;
+    // Йольский кот мурлычет от трёх до семи раз, а потом ласково кусает
+    if (s.pet === "cat") {
+      if (!s.biteAt) s.biteAt = 3 + Math.floor(Math.random() * 5);
+      s.purrs = (s.purrs || 0) + 1;
+      if (s.purrs >= s.biteAt) {
+        s.purrs = 0; s.biteAt = 3 + Math.floor(Math.random() * 5); s.reaction = "bite";
+        return extra ? { text: "Кусь! Ласково оттяпал половину пальцев.", tone: "warn" } : say(s, "Поглажен и в благодарность ласково кусь. Внимания хватит по " + dateOf(s, s.attnUntil) + ".", "good");
+      }
+    }
+    if (extra) return { text: PETS[s.pet].petted + ".", tone: "good" }; // лишние поглаживания журнал не засоряют
     return say(s, "Поглажен. Внимания хватит по " + dateOf(s, s.attnUntil) + ".", "good");
   }
 
@@ -372,7 +383,7 @@
     return need.length ? ", ещё нужно: " + need.join(" и ") : ", всё для лечения есть";
   }
   // Что сейчас могут кнопки: кормить, играть, гладить или уже нечего
-  function buttonStates(s, hasText) {
+  function buttonStates(s, hasText, petFree) {
     var day = s.day;
     if (isFinal(s)) return { send: { lock: true, text: "Подарок принесён" }, pet: { lock: true, text: "Подарок принесён" }, inputOff: true };
     if (s.runaway) return { send: { text: "Приманить постом" }, pet: { lock: true, text: "Погладить" } };
@@ -380,7 +391,7 @@
     if (s.sulkDay === day) return { send: { lock: true, text: "Отдать зверю" }, pet: { lock: true, text: "Погладить" }, inputOff: true };
     var fed = s.fedUntil >= day;
     var gameHelps = s.attnUntil < day; // подсказка про игру, только пока зверь не доволен
-    var petHelps = s.attnUntil < day || !!(s.sick && !s.sick.scratch);
+    var petHelps = petFree || s.attnUntil < day || !!(s.sick && !s.sick.scratch);
     return {
       // сытый зверь: кнопка бледная, пока поле пустое; вставили ссылку — снова «Отдать зверю»
       send: !fed || hasText ? { text: "Отдать зверю" } : { lock: true, text: "Зверь сыт", hint: gameHelps ? "Вставьте ссылку, чтобы поиграть" : "" },
@@ -409,6 +420,7 @@
     if (s.runaway) return { key: "runaway", text: "В бегах с " + dateOf(s, s.runaway.day) + ". Приманить можно только игровым постом." };
     if (s.sulkDay === s.day) return { key: "sulk", text: "Обиделся на просроченную игру и до полуночи сидит спиной" };
     if (s.reaction === "petted") return { key: "petted", text: P.petted };
+    if (s.reaction === "bite") return { key: "petted", text: "Ласковый кусь! Оттяпал половину пальцев", fx: "bite" };
     if (s.reaction === "playing") return { key: "playing", text: P.playing };
     if (s.reaction === "full") return { key: "full", text: "Больше не лезет" };
     if (s.reaction === "bored") return { key: "bored", text: "Мысли надоели, хочет заявку или пост" };
@@ -490,6 +502,8 @@
     ".stats dt.food::before, .stats dt.attn::before, .group::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }",
     ".stats dt.food::before, .group.food::before { background: var(--food); } .stats dt.attn::before, .group.attn::before { background: var(--attn); }",
     ".hint { font-size: 13px; color: var(--muted); }",
+    "@keyframes pitomnik-bite { 0%, 100% { transform: none; } 20% { transform: translateX(-6px) rotate(-3deg); } 40% { transform: translateX(6px) rotate(3deg); } 60% { transform: translateX(-4px) rotate(-2deg); } 80% { transform: translateX(3px); } }",
+    ".stage img.bite { animation: pitomnik-bite .45s ease-in-out 1; }",
     ".duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }",
     ".half { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }",
     ".half > button { align-self: stretch; padding-left: 6px; padding-right: 6px; }",
@@ -619,6 +633,8 @@
       (debug ? "<li><code>IGR</code> сообщение в разделе игр и интерактивов — на 2 дня</li>" : "<li>сообщение в разделе игр и интерактивов — на 2 дня</li>") +
       "</ul><details><summary>Пояснения</summary>" +
       "<p>Если ссылка на сообщение в играх старее сегодняшней, зверик обижается и отворачивается на один день, отказываясь от знаков внимания и еды, но прогресс на этот день замораживается.</p>" +
+      "<p>Вам хватит одного поглаживания зверя, чтобы он был довольным до конца дня, но если вам хочется гладить его чаще, вы можете отключить лимит поглаживаний в день; это не повлияет на количество дней довольства от поглаживаний.</p>" +
+      '<p><button type="button" class="chip" data-id="petLimit">Отключить лимит</button></p>' +
       "<p>Оставленный без внимания зверик огорчается и сбегает, а потом приманивается только на самое вкусное — пост.</p></details></div>" +
       "</div>" +
       '<div class="common"><p>Вставляем только свои сообщения.</p>' +
@@ -793,6 +809,7 @@
       }).observe(ob);
     }
   };
+  Widget.prototype.petFree = function () { return !!(this.data && this.data.ui && this.data.ui.petFree); };
   Widget.prototype.renderAlts = function () {
     var line = this.$("altsLine"), self = this;
     if (!line) return;
@@ -888,7 +905,7 @@
         if (r.ok) input.value = "";
         self.preview = null; self.queueSave(); self.render();
       };
-      var bs = buttonStates(self.state(), !!input.value.trim());
+      var bs = buttonStates(self.state(), !!input.value.trim(), self.petFree());
       if (self.checking || bs.send.lock) return;
       if (self.mode === "minutes") { self.tick(); done(receive(self.state(), input.value)); return; }
       self.checking = true; send.disabled = true;
@@ -915,8 +932,17 @@
     this.root.querySelectorAll("[data-sample]").forEach(function (b) {
       b.addEventListener("click", function () { self.$("text").value = self.sample(b.dataset.sample, b.dataset.old); self.$("text").focus(); });
     });
-    this.$("scratch").addEventListener("click", function () { if (self.$("scratch").disabled) return; self.tick(); self.showResult(scratch(self.state())); self.preview = null; self.queueSave(); self.render(); });
+    this.$("scratch").addEventListener("click", function () {
+      if (self.$("scratch").disabled) return;
+      self.tick(); self.showResult(scratch(self.state()));
+      var img = self.$("petimg");
+      if (self.state().reaction === "bite" && img) { img.classList.remove("bite"); void img.offsetWidth; img.classList.add("bite"); } self.preview = null; self.queueSave(); self.render(); });
     this.$("previewClose").addEventListener("click", function () { self.preview = null; self.render(); });
+    this.$("petLimit").addEventListener("click", function () {
+      var ui = self.data.ui || (self.data.ui = {});
+      ui.petFree = !ui.petFree;
+      self.queueSave(); self.render();
+    });
     var reset = this.$("reset"), armed = false;
     if (reset) reset.addEventListener("click", function () {
       if (!armed) { armed = true; reset.textContent = "Точно? Нажми ещё раз"; setTimeout(function () { armed = false; reset.textContent = "Начать заново с тем же зверем"; }, 4000); return; }
@@ -984,19 +1010,21 @@
     var v = view(s, this.clock.slot(s)), key = this.preview || v.key;
     var img = this.$("petimg"), want = sprite(s.pet, key);
     if (img.getAttribute("src") !== want) img.setAttribute("src", want);
-    img.className = key === "runaway" ? "scene" : "";
+    img.className = (key === "runaway" ? "scene" : "") + (v.fx === "bite" && !this.preview ? " bite" : "");
     img.alt = P.name + ": " + (this.preview ? (LABELS[key] || P.short[key]) : v.text);
     this.$("caption").textContent = v.text;
     this.$("preview").hidden = !this.preview;
     if (this.preview) this.$("previewText").textContent = "Просмотр картинки «" + (LABELS[this.preview] || P.short[this.preview]) + "»";
 
-    var input = this.$("text"), bs = buttonStates(s, !!input.value.trim()), send = this.$("send"), pet = this.$("scratch"), hint = this.$("sendhint");
+    var input = this.$("text"), bs = buttonStates(s, !!input.value.trim(), this.petFree()), send = this.$("send"), pet = this.$("scratch"), hint = this.$("sendhint");
     input.disabled = !!bs.inputOff;
     send.className = "primary" + (bs.send.lock ? " done" : "");
     if (send.textContent !== bs.send.text) send.textContent = bs.send.text;
     send.disabled = !!bs.send.lock || !!this.checking;
     hint.hidden = !bs.send.hint;
     if (bs.send.hint && hint.textContent !== bs.send.hint) hint.textContent = bs.send.hint;
+    var lim = this.$("petLimit"), limText = this.petFree() ? "Включить лимит" : "Отключить лимит";
+    if (lim && lim.textContent !== limText) lim.textContent = limText;
     pet.className = "attn" + (bs.pet.lock ? " done" : "");
     if (pet.textContent !== bs.pet.text) pet.textContent = bs.pet.text;
     pet.disabled = !!bs.pet.lock;
@@ -1048,7 +1076,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.6.2" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.6.3" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
