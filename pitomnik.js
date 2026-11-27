@@ -35,7 +35,7 @@
   // Раскладка на широком посте: "c" — колонка зверя по центру, журнал и соседи справа;
   // 2 — две колонки рядом; 1 — всегда одна колонка. Переопределить: window.PITOMNIK_LAYOUT = 1;
   var WIDE_LAYOUT = "c";
-  var WIDE_FROM = { c: 928, 2: 820, 3: 940 }; // ширина поста, с которой включаются колонки
+  var WIDE_FROM = { c: 900, 2: 820, 3: 940 }; // ширина поста, с которой включаются колонки
   // Общая таблица (Google Apps Script, см. apps-script/Code.gs). Адрес можно задать здесь
   // или в «HTML низ» строкой window.PITOMNIK_SHARED_URL = "…" до подключения скрипта. Пусто — таблица выключена.
   var SHARED_URL = "";
@@ -440,8 +440,8 @@
     ".cols { display: grid; gap: 16px; align-items: start; }",
     ".colx { display: flex; flex-direction: column; gap: 16px; min-width: 0; }",
     ".lay-1 { max-width: 400px; margin: 0 auto; } .lay-1 .cols { grid-template-columns: minmax(0, 1fr); }",
-    ".lay-c .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 400px) minmax(0, 1fr); gap: 24px; }",
-    ".lay-c .colx:first-child { max-width: 400px; width: 100%; justify-self: end; } .lay-c .colx:last-child { max-width: 400px; width: 100%; justify-self: start; container-type: inline-size; }",
+    ".lay-c .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 370px) minmax(0, 1fr); gap: 24px; }",
+    ".lay-c .colx:first-child { max-width: 440px; width: 100%; justify-self: end; } .lay-c .colx:last-child { max-width: 440px; width: 100%; justify-self: start; container-type: inline-size; }",
     ".lay-c .others { grid-template-columns: repeat(2, minmax(0, 1fr)); }",
     ".lay-c .log { max-height: 720px; }",
     ".othersbox.drag { resize: vertical; overflow: hidden; min-height: 120px; margin-top: 10px; padding-bottom: 2px; }",
@@ -486,7 +486,7 @@
     ".pill { font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: #efe5d8; color: var(--ink); }",
     ".pill.good { background: #dcebdf; color: var(--good); } .pill.warn { background: #f6e5c8; color: var(--warn); } .pill.bad { background: #f6dade; color: var(--bad); }",
     ".meter { display: inline-flex; gap: 3px; } .meter i { width: 14px; height: 8px; border-radius: 2px; background: var(--line); }",
-    ".meter.food i.on { background: var(--food); } .meter.attn i.on { background: var(--attn); } .meter.long { gap: 2px; } .meter.long i { width: 9px; }",
+    ".meter.food i.on { background: var(--food); } .meter.attn i.on { background: var(--attn); } .meter.long { gap: 2px; } .meter.long i { width: 8px; }",
     ".stats dt.food::before, .stats dt.attn::before, .group::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }",
     ".stats dt.food::before, .group.food::before { background: var(--food); } .stats dt.attn::before, .group.attn::before { background: var(--attn); }",
     ".hint { font-size: 13px; color: var(--muted); }",
@@ -838,7 +838,8 @@
     var sig = JSON.stringify(rows) + (this.othersAll ? "+all" : "");
     if (sig === this.othersSig) return;
     this.othersSig = sig;
-    if (!rows.length) { box.innerHTML = '<p class="legend">Пока больше никто зверя не завёл.</p>'; return; }
+    var cnt0 = this.$("othersCount"); if (cnt0) cnt0.textContent = rows.length ? "(" + rows.length + ")" : "";
+    if (!rows.length) { box.innerHTML = '<p class="legend">Пока здесь пусто. Звери появятся, когда их хозяева откроют эту тему.</p>'; return; }
     var canDrag = !!(window.matchMedia && window.matchMedia("(pointer: fine)").matches && window.CSS && typeof window.CSS.supports === "function" && window.CSS.supports("resize", "vertical"));
     var total = rows.length, shown = canDrag || this.othersAll ? rows : rows.slice(0, 15);
     var cnt = this.$("othersCount"); if (cnt) cnt.textContent = total ? "(" + total + ")" : "";
@@ -1046,7 +1047,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.6.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.6.1" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
