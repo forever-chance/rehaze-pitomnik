@@ -405,6 +405,7 @@
     ".lay-c .log { max-height: 720px; }",
     ".othersbox.drag { resize: vertical; overflow: hidden; min-height: 120px; margin-top: 10px; padding-bottom: 2px; }",
     ".othersbox.drag .others { margin-top: 0; }",
+    ".dragnote { margin: 1px 0 0; text-align: right; font-size: 11px; line-height: 1.2; color: var(--muted); opacity: .8; }",
     ".log li { background: rgba(255, 255, 255, .45); color: var(--muted); filter: saturate(.45); transition: filter .2s, background .2s, color .2s; }",
     ".log li:hover, .log li:focus { background: #fff; color: var(--ink); filter: none; outline: none; }",
     ".others li:focus { outline: none; }",
@@ -773,6 +774,7 @@
         '<a href="/profile.php?id=' + encodeURIComponent(r.id) + '" target="_top">' + esc(r.name) + '</a><span class="pet">' + esc(PETS[r.pet].name) + "</span><small>" + esc(r.text) + "</small>" +
         '<div class="bars" title="Сытость и внимание">' + meter(r.fed, 3, "food") + meter(r.attn, 2, "attn") + "</div></li>";
     }).join("") + "</ol></div>" +
+      (canDrag ? '<p class="dragnote">тяни за уголок ↗</p>' : "") +
       (!canDrag && total > 15 ? '<button type="button" class="more" data-id="othersMore">' + (this.othersAll ? "Свернуть" : "Показать всех (" + total + ")") + "</button>" : "");
     var more = box.querySelector('[data-id="othersMore"]');
     if (more) more.addEventListener("click", function () { self.othersAll = !self.othersAll; self.othersSig = null; self.renderOthers(); });
@@ -968,7 +970,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.7" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.5.8" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
