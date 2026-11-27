@@ -271,6 +271,7 @@
     "  --crimson: #8f2235; --pine: #2f5243; --gold: #a8792a; --good: #2f6b4a; --warn: #9a5f0f; --bad: #a3283a;",
     "  --display: 'Unbounded', 'Arial Black', system-ui, sans-serif; --body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; }",
     "* { box-sizing: border-box; }",
+    "[hidden] { display: none !important; }",
     ".wrap { background: var(--paper); color: var(--ink); font: 15px/1.5 var(--body); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 16px; text-align: left; }",
     "header { display: flex; flex-direction: column; gap: 2px; }",
     "h1 { font: 700 18px/1.25 var(--display); margin: 0; color: var(--ink); }",
@@ -574,6 +575,9 @@
   function mount(el, mode) {
     if (el.__pitomnik) return;
     el.__pitomnik = true;
+    // Стили форума на хост-элемент действуют сильнее :host, поэтому рамки задаём инлайном.
+    [["display", "block"], ["box-sizing", "border-box"], ["width", "100%"], ["max-width", "400px"], ["margin", "12px auto"], ["padding", "0"], ["float", "none"], ["clear", "both"]]
+      .forEach(function (d) { el.style.setProperty(d[0], d[1], "important"); });
     ensureFonts();
     new Widget(el, mode);
   }
@@ -596,7 +600,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.2.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.2.1" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
