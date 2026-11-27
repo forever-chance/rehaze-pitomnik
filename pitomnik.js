@@ -521,8 +521,8 @@
     ".half details[open] > summary { margin-bottom: 4px; }",
     ".half details p { text-align: justify; hyphens: auto; -webkit-hyphens: auto; font-size: 12.5px; line-height: 1.45; }",
     ".half details p + p::before { content: ''; display: block; width: 36px; height: 1px; background: #d9c8b6; margin: 9px auto 8px; }",
-    "button.info { display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; padding: 0; margin-left: 3px; vertical-align: 5px; border-radius: 50%; border: 1px solid #cdbcae; background: transparent; color: #a8968a; font: italic 600 7.5px/1 Georgia, serif; cursor: help; }",
-    "button.info { position: relative; } button.info::after { content: ''; position: absolute; inset: -9px; }",
+    "button.info { display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; padding: 0; margin-left: 3px; vertical-align: baseline; border-radius: 50%; border: 1px solid #cdbcae; background: transparent; color: #a8968a; font: italic 600 7.5px/1 Georgia, serif; cursor: help; }",
+    "button.info { position: relative; top: -3.3px; } button.info::after { content: ''; position: absolute; inset: -9px; }",
     "button.info[aria-expanded='true'] { background: var(--attn); border-color: var(--attn); color: #fff; }",
     ".tip { display: block; margin-top: 5px; padding: 5px 8px; border-radius: 6px; background: #f6eee5; color: var(--muted); font-size: 12px; line-height: 1.4; }",
     ".half button.chip.limit { display: block; margin: 8px auto 0; white-space: nowrap; font-size: 12px; padding: 3px 11px; }",
@@ -1091,7 +1091,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.4" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.5" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
