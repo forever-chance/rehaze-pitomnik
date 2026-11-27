@@ -436,10 +436,16 @@
     if (s.reaction === "full") return { key: "full", text: "Больше не лезет" };
     if (s.reaction === "bored") return { key: "bored", text: "Мысли надоели, хочет заявку или пост" };
     if (s.reaction === "returned") return { key: "normal", text: "Вернулся и доедает пост в теме" };
-    if (s.sick) return { key: "sick", text: "Несварение. Диета: только мысли" };
+    if (s.sick) {
+      var left = s.sick.since + 2 - s.day;
+      return { key: "sick", note: "Кормите зверя только свежим кормом!",
+        text: "Несварение: зверь питается только флудом и мыслями" + (left >= 2 ? " ещё 2 дня" : left === 1 ? " ещё 1 день" : ", пока его не покормят мыслью и не погладят") };
+    }
     var h = hungerDay(s), l = lonelyDay(s);
-    if (h >= 1) return { key: "hungry", text: s.fedUntil === 0 ? "Ждёт первую кормёжку" : "Грустит у пустой миски, " + h + "-й день" };
-    if (l >= 1) return { key: "lonely", text: "Скучает по хозяину, " + l + "-й день" };
+    if (h >= 1) return { key: "hungry", text: s.fedUntil === 0 ? "Ждёт первую кормёжку" : "Грустит у пустой миски, " + h + "-й день",
+      note: s.fedUntil === 0 ? "" : "Покормите зверя " + (h >= 2 ? "сегодня" : "сегодня или завтра") + ", иначе он сбежит" };
+    if (l >= 1) return { key: "lonely", text: "Скучает по хозяину, " + l + "-й день",
+      note: "Уделите зверю внимание " + (l >= 2 ? "сегодня" : "сегодня или завтра") + ", иначе он сбежит" };
     if (s.bored) return { key: "bored", text: "Мысли надоели, хочет заявку или пост" };
     var idle = IDLE[idlePick(s, s.day, slot || 0)];
     return { key: idle, text: P.idle[idle] };
@@ -1114,7 +1120,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.8" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.9" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
