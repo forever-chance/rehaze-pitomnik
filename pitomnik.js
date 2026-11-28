@@ -86,6 +86,21 @@
   }
   function mskDayIndex(t) { return Math.floor((t + MSK_OFFSET_MS) / 86400000); }
   function sprite(pet, key) { return BASE + "sprites/" + pet + "/" + key + ".webp"; }
+  // Картинки, которых пока нет (игрушки): запоминаем 404 и больше не просим
+  var missing = {};
+  function art(pet, key, fb) { var u = sprite(pet, key); return missing[u] && fb ? sprite(pet, fb) : u; }
+  function watchArt(root) {
+    root.querySelectorAll("img[data-art]").forEach(function (img) {
+      if (img.__art) return;
+      img.__art = true;
+      img.addEventListener("error", function () {
+        missing[img.getAttribute("src")] = true;
+        var fb = img.getAttribute("data-fb");
+        if (fb && fb !== img.getAttribute("src")) img.setAttribute("src", fb); else img.remove();
+        if (img.__onfb) img.__onfb();
+      });
+    });
+  }
 
   /* ---------- Хранилище ---------- */
   var Store = {
@@ -179,7 +194,8 @@
     var s = {
       pet: key, day: 1, fedUntil: 0, attnUntil: 1, streak: 0, bored: false, sick: null, runaway: null,
       reaction: null, staleGames: 0, sulkDay: null, eaten: [], log: [],
-      start: Date.now(), pausedAt: null, adoptDay: mskDayIndex(Date.now()), cal: mode === "days" ? "real" : "dec"
+      start: Date.now(), pausedAt: null, adoptDay: mskDayIndex(Date.now()), cal: mode === "days" ? "real" : "dec",
+      ach: [], achNew: [], cnt: { full: 0, varied: 0, happy: 0, strokes: 0, posts: 0 }
     };
     say(s, "Зверь заведён в питомнике и ждёт первую кормёжку.", "");
     return s;
@@ -195,8 +211,66 @@
   function isFinal(s) { return s.day >= LAST_DAY && !s.runaway; }
   function result(ok, r) { r.ok = ok; return r; }
 
+  /* ---------- Достижения и игрушки ---------- */
+  // c — какой счётчик растёт, goal — сколько нужно. Серии считаются к концу дня:
+  // день обиды пропускается, побег обнуляет все серии.
+  var ACH = [
+    { id: "first", name: "Антипасти", what: "Первая кормёжка" },
+    { id: "week", name: "Сытая неделя", what: "7 дней подряд зверь сыт к концу дня", c: "full", goal: 7 },
+    { id: "buffet", name: "Шведский стол", what: "11 дней подряд зверь не просит разнообразия", c: "varied", goal: 11 },
+    { id: "strokes", name: "Гладильщик", what: "50 поглаживаний", c: "strokes", goal: 50 },
+    { id: "horn", name: "Рог изобилия", what: "5 игровых постов", c: "posts", goal: 5 },
+    { id: "dopamine", name: "Дофаминовый пик", what: "14 дней подряд зверь не скучает к концу дня", c: "happy", goal: 14 },
+    { id: "doctor", name: "Доктор Айболит", what: "Вылечить несварение" },
+    { id: "prodigal", name: "Блудный зверь", what: "Приманить сбежавшего зверя домой" }
+  ];
+  var ACH_BY = {}; ACH.forEach(function (a, i) { a.i = i; ACH_BY[a.id] = a; });
+  // Игрушки в порядке ACH. Картинки: sprites/<зверь>/toy_<id>.webp (игра со зверем)
+  // и icon_<id>.webp (иконка). Пока их нет, вместо иконки эмодзи, вместо игры — «поглажен».
+  var TOYS = {
+    cat: [["вязаная мышка", "🐭"], ["перо на палочке-дразнилке", "🪶"], ["пушистик Байла", "🐛"], ["шуршащий фантик", "🍬"],
+      ["коробка от тостера", "📦"], ["ватная палочка", "☁️"], ["игрушка с мататаби", "🌿"], ["плюшевая рыбка-кикер", "🐟"]],
+    yeti: [["снежок", "⚪"], ["санки", "🛷"], ["ведро", "🪣"], ["вязаные варежки", "🧤"],
+      ["снегоступы", "🥾"], ["ледянка", "🧊"], ["грелка", "♨️"], ["кружка какао", "☕"]],
+    haber: [["погремушка из снопа овса", "🌾"], ["связка бубенцов", "🔔"], ["светлячок в банке", "🫙"], ["перьевой веер", "🪶"],
+      ["трещотка", "🪵"], ["ловец снов", "🕸️"], ["пучок мяты", "🌿"], ["плед с рукавами", "🧶"]],
+    pig: [["грецкий орех", "🌰"], ["салфетка для полировки боков", "🧽"], ["пряник на ленточке", "🍪"], ["щётка для щетинки", "🧹"],
+      ["ванночка с рыбкой", "🛁"], ["мячик с бубенцом", "🔔"], ["соломенная подушка", "🌾"], ["венок из сухоцвета", "💐"]]
+  };
+  function toyOf(pet, id) { var t = TOYS[pet][ACH_BY[id].i]; return { id: id, name: t[0], emoji: t[1] }; }
+  function lc(t) { return t.charAt(0).toLowerCase() + t.slice(1); }
+  function unlock(s, id) {
+    if (s.ach.indexOf(id) !== -1) return;
+    s.ach.push(id); s.achNew.push(id);
+    say(s, "Достижение «" + ACH_BY[id].name + "»: " + lc(ACH_BY[id].what) + ". Новая игрушка: " + toyOf(s.pet, id).name + ".", "good");
+  }
+  function achCheck(s) { ACH.forEach(function (a) { if (a.goal && s.cnt[a.c] >= a.goal) unlock(s, a.id); }); }
+  // Зверь, заведённый до появления достижений: что можно, восстанавливаем по журналу
+  function achInit(s) {
+    if (s.ach) return;
+    s.ach = []; s.achNew = []; s.cnt = { full: 0, varied: 0, happy: 0, strokes: 0, posts: 0 };
+    var log = s.log || [], has = function (re) { return log.some(function (e) { return re.test(e.text); }); };
+    s.cnt.posts = log.filter(function (e) { return /^Съел: игровой пост|^Беглец пришёл/.test(e.text); }).length;
+    if (s.fedUntil > 0) unlock(s, "first");
+    if (has(/^Диета закончилась/)) unlock(s, "doctor");
+    if (has(/^Беглец пришёл/)) unlock(s, "prodigal");
+    achCheck(s);
+  }
+  // Итог дня для серий, вызывается перед сменой дня
+  function achDay(s) {
+    achInit(s);
+    var d = s.day, c = s.cnt;
+    if (s.sulkDay === d) return;
+    if (s.runaway) { c.full = c.varied = c.happy = 0; return; }
+    c.full = s.fedUntil >= d ? c.full + 1 : 0;
+    c.varied = s.bored ? 0 : c.varied + 1;
+    c.happy = s.attnUntil >= d ? c.happy + 1 : 0;
+    achCheck(s);
+  }
+
   function nextDay(s, quiet) {
     if (s.day >= LAST_DAY) return;
+    achDay(s);
     s.day += 1;
     s.reaction = null;
     var log = quiet ? function () {} : function (t, tone) { say(s, t, tone); };
@@ -205,7 +279,7 @@
       log("Обида прошла. День обиды не засчитан ни голоду, ни скуке.", "");
     }
     if (s.sick && s.day >= s.sick.since + 2) {
-      if (s.sick.thought && s.sick.scratch) { s.sick = null; log("Диета закончилась, зверь здоров.", "good"); }
+      if (s.sick.thought && s.sick.scratch) { s.sick = null; log("Диета закончилась, зверь здоров.", "good"); unlock(s, "doctor"); }
       else if (s.day === s.sick.since + 2) log("Двое суток прошли, но за диету не было мысли или поглаживания. Зверь всё ещё болеет.", "warn");
     }
     if (!s.runaway) {
@@ -226,11 +300,13 @@
 
   function feed(s, type, stale) {
     var f = FOOD[type];
+    achInit(s);
     if (isFinal(s)) return result(false, say(s, "Финал: зверь уже принёс подарок.", ""));
     if (s.runaway) {
       if (type === "post" && !stale) {
         s.runaway = null; s.fedUntil = s.day; s.attnUntil = Math.max(s.attnUntil, s.day); s.streak = 0; s.bored = false; s.reaction = "returned";
         var r = say(s, "Беглец пришёл на запах игрового поста и вернулся. Сыт на сегодня.", "good");
+        s.cnt.posts += 1; unlock(s, "first"); unlock(s, "prodigal"); achCheck(s);
         if (s.day === LAST_DAY) say(s, "Успел к финалу: зверь нарядился и принёс подарок.", "good");
         return result(true, r);
       }
@@ -253,7 +329,10 @@
       if (s.streak >= 10 && !s.bored) { s.bored = true; msg += s.sick ? " Это десятая мысль подряд: на диете он её съел, но после диеты попросит посущественнее." : " Это десятая мысль подряд, зверь заскучал."; }
       else if (s.bored && s.sick) msg += " Мысли надоели, но на диете он их ест.";
     } else { s.streak = 0; s.bored = false; }
-    return result(true, say(s, msg, "good"));
+    var fr = result(true, say(s, msg, "good"));
+    unlock(s, "first");
+    if (type === "post") { s.cnt.posts += 1; achCheck(s); }
+    return fr;
   }
 
   function play(s, stale) {
@@ -274,14 +353,23 @@
     return result(true, say(s, "Поиграли. Внимания хватит по " + dateOf(s, s.attnUntil) + ".", "good"));
   }
 
-  function scratch(s) {
+  // toy — игра с игрушкой из достижений: работает как поглаживание, с теми же лимитами
+  function scratch(s, toy) {
     if (isFinal(s)) return say(s, "Финал: зверь уже принёс подарок.", "");
-    if (s.runaway) return say(s, "Гладить некого: зверь в бегах.", "warn");
-    if (s.sulkDay === s.day) return say(s, "Сидит спиной: обижен до полуночи и гладить себя не даёт.", "warn");
+    if (s.runaway) return say(s, (toy ? "Играть" : "Гладить") + " некого: зверь в бегах.", "warn");
+    if (s.sulkDay === s.day) return say(s, "Сидит спиной: обижен до полуночи и " + (toy ? "играть не хочет" : "гладить себя не даёт") + ".", "warn");
+    achInit(s);
+    if (toy && s.ach.indexOf(toy) === -1) return { text: "Эта игрушка ещё не открыта.", tone: "warn" };
     var extra = s.attnUntil >= s.day && !(s.sick && !s.sick.scratch); // внимание на сегодня уже есть
     s.attnUntil = Math.max(s.attnUntil, s.day);
     s.reaction = "petted";
     if (s.sick) s.sick.scratch = true;
+    s.cnt.strokes += 1; achCheck(s);
+    if (toy) {
+      var tn = toyOf(s.pet, toy).name;
+      s.reaction = "toy:" + toy;
+      return extra ? { text: "Играет: " + tn + ".", tone: "good" } : say(s, "Поиграли: " + tn + ". Внимания хватит по " + dateOf(s, s.attnUntil) + ".", "good");
+    }
     // Причуда: после 3–7 поглаживаний подряд зверь выкидывает своё (кот ласково кусает и т. п.)
     var Q = PETS[s.pet].quirk;
     if (Q) {
@@ -433,6 +521,10 @@
     if (s.reaction === "petted") return { key: "petted", text: P.petted };
     if (s.reaction === "quirk") return { key: P.quirkPic ? "quirk" : "petted", text: P.quirk };
     if (s.reaction === "playing") return { key: "playing", text: P.playing };
+    if (s.reaction && s.reaction.indexOf("toy:") === 0 && ACH_BY[s.reaction.slice(4)]) {
+      var toy = toyOf(s.pet, s.reaction.slice(4));
+      return { key: "toy_" + toy.id, fb: "petted", text: "Играет: " + toy.name };
+    }
     if (s.reaction === "full") return { key: "full", text: "Больше не лезет" };
     if (s.reaction === "bored") return { key: "bored", text: "Мысли надоели, хочет заявку или пост" };
     if (s.reaction === "returned") return { key: "normal", text: "Вернулся и доедает пост в теме" };
@@ -468,7 +560,39 @@
     ".sub { margin: 4px 0 0; color: var(--muted); font-size: 14px; }",
     ".cols { display: grid; gap: 16px; align-items: start; }",
     ".colx { display: flex; flex-direction: column; gap: 16px; min-width: 0; }",
-    ".lay-1 { max-width: 400px; margin: 0 auto; } .lay-1 .cols { grid-template-columns: minmax(0, 1fr); }",
+    ".lay-1 { max-width: 400px; margin: 0 auto; }",
+    ".lay-1 .cols { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; align-items: flex-start; }",
+    ".lay-1 .cols::-webkit-scrollbar { display: none; }",
+    ".lay-1 .colx { flex: 0 0 calc(100% - 24px); scroll-snap-align: start; scroll-snap-stop: always; }",
+    ".hophead { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }",
+    "button.hop { flex: none; border: 0; background: none; padding: 4px 0; font: 500 13px/1.2 var(--body); color: var(--pine); cursor: pointer; }",
+    "button.hop.back { align-self: flex-start; padding: 0; }",
+    ".cuthead { display: list-item; list-style: disclosure-closed inside; cursor: pointer; font: 500 13px/1.3 var(--display); letter-spacing: .02em; text-transform: uppercase; color: var(--pine); outline: none; }",
+    ".cuthead[aria-expanded='true'] { list-style-type: disclosure-open; }",
+    ".cuthead:focus-visible { text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 4px; }",
+    ".cuthead .count { color: var(--muted); font-family: var(--body); font-weight: 500; letter-spacing: 0; text-transform: none; }",
+    ".avail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }",
+    ".avail .lbl { margin-right: 2px; } .avail .none { font-size: 12.5px; }",
+    ".toys { display: contents; }",
+    ".ico { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; border-radius: 8px; background: var(--stage); font-size: 18px; line-height: 1; font-style: normal; overflow: hidden; }",
+    ".ico img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--stage); max-width: none; border: 0; }",
+    "button.toy { padding: 0; border: 1px solid var(--line); border-radius: 9px; background: none; line-height: 0; }",
+    "button.toy:hover:not(:disabled) { border-color: var(--attn); }",
+    "button.toy:disabled { opacity: .45; cursor: default; }",
+    ".achlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }",
+    ".achlist li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 10px; border-radius: 8px; background: rgba(255, 255, 255, .45); color: var(--muted); font-size: 12.5px; line-height: 1.35; }",
+    ".achlist li b { display: block; font-size: 13px; font-weight: 600; color: var(--muted); }",
+    ".achlist .ico { width: 30px; height: 30px; border-radius: 7px; font-size: 15px; background: #efe5d8; }",
+    ".achlist li:not(.got) .ico > * { filter: grayscale(1); opacity: .35; }",
+    ".achlist li.got { background: #f1e2c4; color: var(--ink); } .achlist li.got b { color: var(--ink); } .achlist li.got .ico { background: #fffaf4; }",
+    ".achlist .prog { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }",
+    ".achlist li.got .prog { color: var(--gold); font-weight: 600; }",
+    ".pop { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(43, 30, 37, .45); }",
+    ".popcard { width: 100%; max-width: 340px; max-height: 100%; overflow: auto; background: #fffaf4; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; text-align: center; box-shadow: 0 12px 40px rgba(0, 0, 0, .25); }",
+    ".popcard .stage .badge { position: absolute; right: 10px; bottom: 14px; z-index: 1; width: 56px; height: 56px; border-radius: 50%; background: #fffaf4; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); display: flex; align-items: center; justify-content: center; font-size: 30px; }",
+    ".popcard p { margin: 0; } .popcard .got { font-size: 15px; line-height: 1.35; } .popcard .got b { font-weight: 600; }",
+    ".popcard .grey { font-size: 12.5px; line-height: 1.4; color: var(--muted); }",
+    ".popcard button { align-self: center; min-width: 120px; }",
     ".lay-c .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 370px) minmax(0, 1fr); gap: 24px; }",
     ".lay-c .colx:first-child { max-width: 440px; width: 100%; justify-self: end; } .lay-c .colx:last-child { max-width: 440px; width: 100%; justify-self: start; container-type: inline-size; }",
     ".lay-c .others { grid-template-columns: repeat(2, minmax(0, 1fr)); }",
@@ -633,6 +757,8 @@
     var header = (debug
         ? "<header><h1>" + modeTitle(mode) + '</h1><p class="sub">' + PETS[petKey].name + ". Одна минута здесь равна одному дню, весь цикл проходит за 31 минуту.</p></header>"
         : "<header><h1>" + PETS[petKey].name + "</h1></header>");
+    // на телефоне боковые блоки уезжают во вторую колонку, которая листается вбок
+    if (!lay || lay === "1") header = header.replace("<header>", '<header class="hophead">').replace("</header>", '<button type="button" class="hop" data-id="toSide">Достижения →</button></header>');
     var stage = '<section class="card">' +
       '<div class="when"><div class="date" data-id="date"></div><div class="clock"><span data-id="countdown"></span>' + (debug ? '<button type="button" data-id="pause">Пауза</button>' : "") + "</div></div>" +
       '<div class="stage"><img data-id="petimg" alt=""></div>' +
@@ -680,6 +806,11 @@
     var ctl = (debug ? '<section class="card"><h2>Отладка</h2><div class="row">' +
         '<button type="button" data-id="skip">Пропустить день</button><button type="button" data-id="auto">Идеальный уход до 31-го</button>' +
         '<button type="button" class="danger" data-id="reset">Начать заново с тем же зверем</button></div></section>' : "");
+    var ach = '<section class="card achcard" data-id="achCard">' +
+      '<div class="cuthead" role="button" tabindex="0" aria-expanded="false" data-id="achToggle">Достижения <span class="count" data-id="achCount"></span></div>' +
+      '<div class="avail"><span class="lbl">Доступно:</span><span class="toys" data-id="toys"></span></div>' +
+      '<ol class="achlist" data-id="achList" hidden></ol></section>';
+    var back = '<button type="button" class="hop back" data-id="toMain">← К зверю</button>';
     var log = '<section class="card"><details data-id="logCut"><summary>Журнал</summary><ol class="log" data-id="log" style="margin-top:10px"></ol></details></section>';
     var others = '<section class="card side" data-id="othersCard" hidden><details data-id="othersCut"><summary>Другие звери <span class="count" data-id="othersCount"></span></summary><div data-id="others"></div></details></section>';
     var extras = (debug ? '<section class="card"><details><summary>Все картинки зверя</summary><div class="gallery" data-id="gallery"></div></details></section>' +
@@ -693,12 +824,13 @@
       (debug ? "<li>Время идёт и при закрытой странице: вернёшься через десять минут, пройдёт десять дней.</li>" : "<li>Первый день — день, когда зверь заведён, даты в тесте настоящие, а не декабрьские.</li><li>Ссылка проверяется через API форума: автор, раздел и дата поста по Москве.</li>") +
       "<li>Прогресс хранится в личном хранилище форума: у каждого игрока свой, виден с любого устройства.</li>" +
       "</ul></details></section>" : "");
-    var cols = lay === "c" ? [[log], [header, stage, stats, recv, ctl], [others, extras]]
-      : lay === "3" ? [[header, stage, stats], [recv, ctl], [log, others, extras]]
-      : lay === "2" ? [[header, stage, stats, recv, ctl], [log, others, extras]]
-      : [[header, stage, stats, recv, ctl, log, others, extras]];
-    return '<div class="wrap lay-' + (lay || 1) + '" lang="ru"><div class="cols">' +
-      cols.map(function (c) { return '<div class="colx">' + c.join("") + "</div>"; }).join("") + "</div></div>";
+    var cols = lay === "c" ? [[ach, log], [header, stage, stats, recv, ctl], [others, extras]]
+      : lay === "3" ? [[header, stage, stats], [recv, ctl], [ach, log, others, extras]]
+      : lay === "2" ? [[header, stage, stats, recv, ctl], [ach, log, others, extras]]
+      : [[header, stage, stats, recv, ctl], [back, ach, others, log, extras]];
+    return '<div class="wrap lay-' + (lay || 1) + '" lang="ru"><div class="cols" data-id="cols">' +
+      cols.map(function (c, i) { return '<div class="colx" data-col="' + i + '">' + c.join("") + "</div>"; }).join("") + "</div>" +
+      '<div class="pop" data-id="pop" hidden></div></div>';
   }
 
   /* ---------- Один виджет ---------- */
@@ -723,6 +855,7 @@
       if (d && d.v === 2 && PETS[d.pet] && d.s) {
         self.data = d;
         if (!d.s.cal) d.s.cal = mode === "days" ? "real" : "dec";
+        if (!d.s.ach) { achInit(d.s); self.queueSave(); }
         if (!d.key) { d.key = randomKey(); self.queueSave(); } else self.queuePush();
         self.startGame();
       }
@@ -762,6 +895,7 @@
     var text = this.$("text"), kept = text ? text.value : "";
     this.lay = this.layoutFor(this.host.getBoundingClientRect().width);
     this.box.innerHTML = template(this.mode, this.data.pet, this.lay);
+    this.achSig = null;
     if (kept) this.$("text").value = kept;
     this.bindCuts();
     this.renderAlts();
@@ -896,7 +1030,7 @@
     var total = rows.length, shown = canDrag || this.othersAll ? rows : rows.slice(0, 15);
     var cnt = this.$("othersCount"); if (cnt) cnt.textContent = total ? "(" + total + ")" : "";
     box.innerHTML = '<div class="othersbox' + (canDrag ? " drag" : "") + '"' + (canDrag ? ' title="Потяни за нижний правый уголок, чтобы показать больше или меньше"' : "") + '><ol class="others">' + shown.map(function (r) {
-      return '<li tabindex="0"><img src="' + sprite(r.pet, r.key) + '" alt="' + esc(PETS[r.pet].name) + '" loading="lazy"' + (r.key === "runaway" ? ' class="scene"' : "") + ">" +
+      return '<li tabindex="0"><img data-art data-fb="' + sprite(r.pet, "petted") + '" src="' + art(r.pet, r.key, "petted") + '" alt="' + esc(PETS[r.pet].name) + '" loading="lazy"' + (r.key === "runaway" ? ' class="scene"' : "") + ">" +
         '<a href="/profile.php?id=' + encodeURIComponent(r.id) + '" target="_top">' + esc(r.name) + '</a><span class="pet">' + esc(PETS[r.pet].name) + "</span><small>" + esc(r.text) + "</small>" +
         '<div class="bars" title="Сытость и внимание">' + meter(r.fed, 3, "food") + meter(r.attn, 2, "attn") + "</div></li>";
     }).join("") + "</ol></div>" +
@@ -904,6 +1038,7 @@
       (!canDrag && total > 15 ? '<button type="button" class="more" data-id="othersMore">' + (this.othersAll ? "Свернуть" : "Показать всех (" + total + ")") + "</button>" : "");
     var more = box.querySelector('[data-id="othersMore"]');
     if (more) more.addEventListener("click", function () { self.othersAll = !self.othersAll; self.othersSig = null; self.renderOthers(); });
+    watchArt(box);
     if (canDrag) this.sizeOthers();
   };
   Widget.prototype.$ = function (id) { return this.root.querySelector('[data-id="' + id + '"]'); };
@@ -971,6 +1106,29 @@
       self.tick(); self.showResult(scratch(self.state()));
  self.preview = null; self.queueSave(); self.render(); });
     this.$("previewClose").addEventListener("click", function () { self.preview = null; self.render(); });
+    var petimg = this.$("petimg");
+    petimg.addEventListener("error", function () {
+      var src = petimg.getAttribute("src");
+      if (src && src.indexOf("/toy_") !== -1 && !missing[src]) { missing[src] = true; self.render(); }
+    });
+    // Достижения: кат запоминается, игрушки работают как поглаживание
+    var achToggle = this.$("achToggle");
+    var flipAch = function () {
+      var ui = self.data.ui || (self.data.ui = {});
+      ui.achOpen = !ui.achOpen; self.queueSave(); self.render();
+    };
+    achToggle.addEventListener("click", flipAch);
+    achToggle.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flipAch(); } });
+    this.$("achCard").addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-toy]");
+      if (!b || b.disabled) return;
+      self.tick(); self.showResult(scratch(self.state(), b.getAttribute("data-toy")));
+      self.preview = null; self.queueSave(); self.render();
+      if (self.lay === "1") self.hop(0);
+    });
+    var toSide = this.$("toSide"), toMain = this.$("toMain");
+    if (toSide) toSide.addEventListener("click", function () { self.hop(1); });
+    if (toMain) toMain.addEventListener("click", function () { self.hop(0); });
     this.root.querySelectorAll("button.info").forEach(function (info) {
       info.addEventListener("click", function () {
         var tip = info.nextElementSibling;
@@ -1019,6 +1177,73 @@
       self.queueSave(); self.render();
     });
   };
+  // Телефон: прокрутка ко второй колонке и обратно
+  Widget.prototype.hop = function (i) {
+    var cols = this.$("cols"), col = this.root.querySelector('[data-col="' + i + '"]');
+    if (!cols || !col) return;
+    var left = col.offsetLeft - cols.firstElementChild.offsetLeft;
+    if (cols.scrollTo) cols.scrollTo({ left: left, behavior: "smooth" }); else cols.scrollLeft = left;
+    var top = cols.getBoundingClientRect().top;
+    if (top < 0 && window.scrollBy) window.scrollBy({ top: top - 12, behavior: "smooth" });
+  };
+  function toyIcon(pet, id) {
+    var t = toyOf(pet, id), u = sprite(pet, "icon_" + id);
+    return '<span class="ico" aria-hidden="true"><i>' + t.emoji + "</i>" + (missing[u] ? "" : '<img data-art src="' + u + '" alt="">') + "</span>";
+  }
+  Widget.prototype.renderAch = function (locked) {
+    var s = this.state(), card = this.$("achCard");
+    if (!card) return;
+    achInit(s);
+    var open = !!(this.data.ui && this.data.ui.achOpen);
+    var sig = s.ach.join() + "|" + JSON.stringify(s.cnt) + "|" + locked + "|" + open + "|" + Object.keys(missing).length;
+    if (sig === this.achSig) return;
+    this.achSig = sig;
+    this.$("achToggle").setAttribute("aria-expanded", String(open));
+    this.$("achCount").textContent = "(" + s.ach.length + " из " + ACH.length + ")";
+    var got = ACH.filter(function (a) { return s.ach.indexOf(a.id) !== -1; });
+    this.$("toys").innerHTML = got.length ? got.map(function (a) {
+      var t = toyOf(s.pet, a.id);
+      return '<button type="button" class="toy" data-toy="' + a.id + '" title="Поиграть: ' + esc(t.name) + '" aria-label="Поиграть: ' + esc(t.name) + '"' + (locked ? " disabled" : "") + ">" + toyIcon(s.pet, a.id) + "</button>";
+    }).join("") : '<span class="none">пока ничего, игрушки дают за достижения</span>';
+    var list = this.$("achList");
+    list.hidden = !open;
+    list.innerHTML = ACH.map(function (a) {
+      var has = s.ach.indexOf(a.id) !== -1, t = toyOf(s.pet, a.id);
+      var prog = has ? "есть" : a.goal ? Math.min(s.cnt[a.c], a.goal) + " из " + a.goal : "";
+      return '<li class="' + (has ? "got" : "") + '">' + toyIcon(s.pet, a.id) +
+        "<span><b>" + esc(a.name) + "</b>" + esc(a.what) + ". Игрушка: " + esc(t.name) + "</span>" +
+        '<span class="prog">' + prog + "</span></li>";
+    }).join("");
+    watchArt(card);
+  };
+  // Карточка «Достижение разблокировано», по одной на каждое новое достижение
+  Widget.prototype.showPopup = function () {
+    var s = this.state(), pop = this.$("pop"), self = this;
+    if (!pop || !pop.hidden || !s.achNew || !s.achNew.length || this.preview) return;
+    var id = s.achNew[0], a = ACH_BY[id];
+    if (!a) { s.achNew.shift(); return; }
+    var t = toyOf(s.pet, id), u = sprite(s.pet, "toy_" + id), fb = sprite(s.pet, "petted"), have = !missing[u];
+    pop.innerHTML = '<div class="popcard" role="dialog" aria-modal="true" aria-label="Достижение разблокировано">' +
+      '<div class="stage"><img data-art data-fb="' + fb + '" src="' + (have ? u : fb) + '" alt="' + esc(PETS[s.pet].name + ": " + t.name) + '">' +
+      '<span class="badge" aria-hidden="true"' + (have ? " hidden" : "") + ">" + t.emoji + "</span></div>" +
+      '<p class="got">Достижение разблокировано: <b>' + esc(a.name) + "</b><br>" + esc(a.what) + "</p>" +
+      '<p class="grey">Теперь вы можете играть с игрушкой «' + esc(t.name) + "» вместо поглаживаний. Для этого нажмите на иконку с игрушкой, которая появится в строке «Доступно» блока достижений.</p>" +
+      '<button type="button" class="primary" data-id="popOk">Здорово</button></div>';
+    var img = pop.querySelector("img"), badge = pop.querySelector(".badge");
+    img.__onfb = function () { badge.hidden = false; };
+    watchArt(pop);
+    pop.hidden = false;
+    var close = function () {
+      if (pop.hidden || !pop.isConnected) { document.removeEventListener("keydown", esc_); return; }
+      pop.hidden = true; pop.innerHTML = "";
+      document.removeEventListener("keydown", esc_);
+      s.achNew.shift(); self.queueSave(); self.render();
+    };
+    var esc_ = function (e) { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", esc_);
+    pop.querySelector('[data-id="popOk"]').addEventListener("click", close);
+    pop.onclick = function (e) { if (e.target === pop) close(); };
+  };
   Widget.prototype.buildGallery = function () {
     var self = this, P = PETS[this.data.pet];
     var g = this.$("gallery");
@@ -1048,7 +1273,7 @@
     var pause = this.$("pause"); if (pause) pause.textContent = s.pausedAt ? "Дальше" : "Пауза";
 
     var v = view(s, this.clock.slot(s)), key = this.preview || v.key;
-    var img = this.$("petimg"), want = sprite(s.pet, key);
+    var img = this.$("petimg"), want = this.preview ? sprite(s.pet, key) : art(s.pet, key, v.fb);
     if (img.getAttribute("src") !== want) img.setAttribute("src", want);
     img.className = key === "runaway" ? "scene" : "";
     img.alt = P.name + ": " + (this.preview ? (LABELS[key] || P.short[key]) : v.text);
@@ -1072,6 +1297,8 @@
     pet.className = "attn" + (bs.pet.lock ? " done" : "");
     if (pet.textContent !== bs.pet.text) pet.textContent = bs.pet.text;
     pet.disabled = !!bs.pet.lock;
+    this.renderAch(!!bs.pet.lock);
+    this.showPopup();
 
     var h = hungerDay(s), l = lonelyDay(s), rows = [];
     var pill = function (t, tone) { return '<span class="pill ' + (tone || "") + '">' + esc(t) + "</span>"; };
@@ -1120,7 +1347,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.7.9" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.8.0" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
