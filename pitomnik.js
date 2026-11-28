@@ -232,7 +232,7 @@
       ["коробка от тостера", "📦"], ["ватная палочка", "☁️"], ["игрушка с мататаби", "🌿"], ["плюшевая рыбка-кикер", "🐟"]],
     yeti: [["снежок", "⚪"], ["санки", "🛷"], ["ведро", "🪣"], ["вязаные варежки", "🧤"],
       ["снегоступы", "🥾"], ["ледянка", "🧊"], ["грелка", "♨️"], ["кружка какао", "☕"]],
-    haber: [["погремушка из снопа овса", "🌾"], ["связка бубенцов", "🔔"], ["светлячок в банке", "🫙"], ["перьевой веер", "🪶"],
+    haber: [["сноп овса", "🌾"], ["губная гармошка", "🎵"], ["калейдоскоп", "🔭"], ["перьевой веер", "🪶"],
       ["трещотка", "🪵"], ["ловец снов", "🕸️"], ["пучок мяты", "🌿"], ["плед с рукавами", "🧶"]],
     pig: [["грецкий орех", "🌰"], ["салфетка для полировки боков", "🧽"], ["пряник на ленточке", "🍪"], ["щётка для щетинки", "🧹"],
       ["ванночка с рыбкой", "🛁"], ["мячик с бубенцом", "🔔"], ["соломенная подушка", "🌾"], ["венок из сухоцвета", "💐"]]
@@ -1232,8 +1232,25 @@
     var img = pop.querySelector("img"), badge = pop.querySelector(".badge");
     img.__onfb = function () { badge.hidden = false; };
     watchArt(pop);
+    if (this.lay === "1") { var cols = this.$("cols"); if (cols) cols.scrollLeft = 0; }
     pop.hidden = false;
+    // карточка встаёт так, чтобы её картинка легла ровно на картинку зверя
+    var card = pop.querySelector(".popcard"), stage = this.$("petimg").parentNode;
+    var place = function () {
+      var r = stage.getBoundingClientRect();
+      if (!r.width) { card.removeAttribute("style"); return; }
+      var pad = parseFloat(getComputedStyle(card).paddingLeft) || 0;
+      card.style.cssText = "position: fixed; margin: 0; max-width: none; max-height: none; overflow: visible; left: " + (r.left - pad) + "px; top: " + (r.top - pad) + "px; width: " + (r.width + 2 * pad) + "px;";
+    };
+    place();
+    var cr = card.getBoundingClientRect(), vh = window.innerHeight;
+    var dy = cr.height > vh - 16 || cr.top < 8 ? cr.top - 8 : cr.bottom > vh - 8 ? cr.bottom - (vh - 8) : 0;
+    if (dy) window.scrollBy(0, dy);
+    place();
+    window.addEventListener("scroll", place, { passive: true });
+    window.addEventListener("resize", place);
     var close = function () {
+      window.removeEventListener("scroll", place); window.removeEventListener("resize", place);
       if (pop.hidden || !pop.isConnected) { document.removeEventListener("keydown", esc_); return; }
       pop.hidden = true; pop.innerHTML = "";
       document.removeEventListener("keydown", esc_);
