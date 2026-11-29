@@ -376,6 +376,7 @@
     if (s.sulkDay === s.day) return say(s, "Сидит спиной: обижен до полуночи и " + (toy ? "играть не хочет" : "гладить себя не даёт") + ".", "warn");
     achInit(s);
     if (toy && s.ach.indexOf(toy) === -1) return { text: "Эта игрушка ещё не открыта.", tone: "warn" };
+    if (toy && s.toyDay === s.day) return { text: "Сегодня уже играли. Одна игрушка в день, следующая завтра.", tone: "warn" };
     var extra = s.attnUntil >= s.day && !(s.sick && !s.sick.scratch); // внимание на сегодня уже есть
     s.attnUntil = Math.max(s.attnUntil, s.day);
     s.reaction = "petted";
@@ -383,8 +384,8 @@
     s.cnt.strokes += 1; achCheck(s);
     if (toy) {
       var tn = toyOf(s.pet, toy).name;
-      s.reaction = "toy:" + toy;
-      return extra ? { text: "Играет: " + tn + ".", tone: "good" } : say(s, "Поиграли: " + tn + ". Внимания хватит по " + dateOf(s, s.attnUntil) + ".", "good");
+      s.reaction = "toy:" + toy; s.toyDay = s.day;
+      return say(s, "Поиграли: " + tn + ". Внимания хватит по " + dateOf(s, s.attnUntil) + ". Следующая игрушка завтра.", "good");
     }
     // Причуда: после 3–7 поглаживаний подряд зверь выкидывает своё (кот ласково кусает и т. п.)
     var Q = PETS[s.pet].quirk;
@@ -1213,7 +1214,9 @@
     if (!card) return;
     achInit(s);
     var open = !!(this.data.ui && this.data.ui.achOpen);
-    var sig = s.ach.join() + "|" + JSON.stringify(s.cnt) + "|" + locked + "|" + open + "|" + Object.keys(missing).length;
+    var played = s.toyDay === s.day;
+    locked = locked || played;
+    var sig = s.ach.join() + "|" + JSON.stringify(s.cnt) + "|" + locked + "|" + played + "|" + open + "|" + Object.keys(missing).length;
     if (sig === this.achSig) return;
     this.achSig = sig;
     this.$("achToggle").setAttribute("aria-expanded", String(open));
@@ -1222,7 +1225,8 @@
     this.$("toys").innerHTML = got.length ? got.map(function (a) {
       var t = toyOf(s.pet, a.id);
       return '<button type="button" class="toy" data-toy="' + a.id + '" title="Поиграть: ' + esc(t.name) + '" aria-label="Поиграть: ' + esc(t.name) + '"' + (locked ? " disabled" : "") + ">" + toyIcon(s.pet, a.id) + "</button>";
-    }).join("") : '<span class="none">пока ничего, игрушки дают за достижения</span>';
+    }).join("") + '<span class="none">' + (played ? "на сегодня наигрались, следующая завтра" : "одна игрушка в день") + "</span>"
+      : '<span class="none">пока ничего, игрушки дают за достижения</span>';
     var list = this.$("achList");
     list.hidden = !open;
     list.innerHTML = ACH.map(function (a) {
@@ -1245,7 +1249,7 @@
       '<div class="stage"><img data-art data-fb="' + fb + '" src="' + (have ? u : fb) + '" alt="' + esc(PETS[s.pet].name + ": " + t.name) + '">' +
       '<span class="badge" aria-hidden="true"' + (have ? " hidden" : "") + ">" + t.emoji + "</span></div>" +
       '<p class="got">Достижение разблокировано: <b>' + esc(a.name) + "</b><br>" + esc(a.what) + "</p>" +
-      '<p class="grey">Теперь вы можете играть с игрушкой «' + esc(t.name) + "» вместо поглаживаний. Для этого нажмите на иконку с игрушкой, которая появится в строке «Доступно» блока достижений.</p>" +
+      '<p class="grey">Теперь раз в день вы можете играть с одной из игрушек вместо поглаживаний. Для этого нажмите на иконку с игрушкой, которая появится в строке «Доступно» блока достижений.</p>' +
       '<button type="button" class="primary" data-id="popOk">Здорово</button></div>';
     var img = pop.querySelector("img"), badge = pop.querySelector(".badge");
     img.__onfb = function () { badge.hidden = false; };
@@ -1332,7 +1336,7 @@
     pet.className = "attn" + (bs.pet.lock ? " done" : "");
     if (pet.textContent !== bs.pet.text) pet.textContent = bs.pet.text;
     pet.disabled = !!bs.pet.lock;
-    this.renderAch(!!bs.pet.lock);
+    this.renderAch(!!(s.runaway || s.sulkDay === s.day || isFinal(s)));
     this.showPopup();
 
     var h = hungerDay(s), l = lonelyDay(s), rows = [];
@@ -1382,7 +1386,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.9.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.9.1" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
