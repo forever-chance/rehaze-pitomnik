@@ -77,7 +77,7 @@
       quirk: "Чихнул искрами", quirkPic: true
     },
     goose: {
-      name: "Рождественский гусь", petted: "Млеет и розовеет", playing: "Пинает бубенчик",
+      name: "Рождественский гусь", petted: "Млеет и розовеет", playing: "Дерётся со своим отражением в луже",
       idle: { normal: "Стоит и подозрительно щурится", idle1: "Гордо носит в клюве яблоко", idle2: "Прячется в корзине от противня", idle3: "Катается на пузе по замёрзшей луже" },
       short: { idle1: "яблоко", idle2: "корзина", idle3: "лёд" }, shift: 5,
       quirk: "Щипок", quirkPic: true
@@ -1386,7 +1386,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.9.3" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.9.4" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
