@@ -48,8 +48,8 @@
   var PETS = {
     cat: {
       name: "Йольский кот", petted: "Мурчит и щурится", playing: "Гоняет клубок",
-      idle: { normal: "Чинно сидит в шарфе", idle1: "Проверяет носки: у кого нет обновок", idle2: "Сбивает шар с ёлки", idle3: "Сидит в коробке у свечки" },
-      short: { idle1: "носки", idle2: "ёлка", idle3: "коробка" }, shift: 0,
+      idle: { normal: "Чинно сидит в шарфе", idle1: "Проверяет носки: у кого нет обновок", idle2: "Сбивает шар с ёлки", idle3: "Охотится за солнечным зайчиком" },
+      short: { idle1: "носки", idle2: "ёлка", idle3: "зайчик" }, shift: 0,
       quirk: "Ласковый кусь", quirkPic: true // картинка: sprites/<зверь>/quirk.webp
     },
     yeti: {
@@ -1386,7 +1386,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.9.2" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.9.3" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
