@@ -13,7 +13,8 @@
  */
 
 var SHEET_NAME = 'pets';
-var PETS = ['cat', 'yeti', 'haber', 'pig'];
+// Любой зверь из виджета: латинское имя из 2–16 букв, чтобы новые звери не требовали правки скрипта
+var PET_RE = /^[a-z]{2,16}$/;
 var MODES = ['days', 'minutes'];
 var HEADER = ['mode', 'user_id', 'name', 'pet', 'key_hash', 'state', 'updated'];
 
@@ -74,7 +75,7 @@ function doPost(e) {
   var uid = String(b.user_id || '');
   if (MODES.indexOf(b.mode) === -1) return json_({ ok: false, error: 'bad mode' });
   if (!/^\d{1,9}$/.test(uid) || Number(uid) <= 1) return json_({ ok: false, error: 'bad user' });
-  if (PETS.indexOf(b.pet) === -1) return json_({ ok: false, error: 'bad pet' });
+  if (typeof b.pet !== 'string' || !PET_RE.test(b.pet)) return json_({ ok: false, error: 'bad pet' });
   if (typeof b.key !== 'string' || b.key.length < 32 || b.key.length > 128) return json_({ ok: false, error: 'bad key' });
   if (typeof b.state !== 'string' || b.state.length > 4000 || !parse_(b.state)) return json_({ ok: false, error: 'bad state' });
   var name = String(b.name || ('Игрок ' + uid)).slice(0, 60);
