@@ -603,6 +603,10 @@
     "button.tour-link:focus { outline: none; }",
     "button.tour-link:hover, button.tour-link:focus-visible { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }",
     ".launch .card { text-align: center; align-items: center; gap: 12px; } .launch h1 { margin: 0; }",
+    ":host > div { position: relative; }",
+    ".launch-veil { position: absolute; inset: 0; z-index: 5; display: flex; justify-content: center; align-items: flex-start; padding: 24px 12px; background: rgba(243,235,225,.7); }",
+    ".launch-veil > .launch { position: sticky; top: 16px; width: min(400px, 100%); }",
+    ".launch-veil .card { box-shadow: 0 12px 36px rgba(43,30,37,.18); }",
     ".launch img { width: 200px; height: 200px; object-fit: contain; } .launch p { margin: 0; max-width: 34em; }",
     ".launch .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }",
     ".cuthead { display: list-item; list-style: disclosure-closed inside; cursor: pointer; font: 500 13px/1.3 var(--display); letter-spacing: .02em; text-transform: uppercase; color: var(--pine); outline: none; }",
@@ -1089,22 +1093,38 @@
   function needsLaunch(mode, d) {
     return mode === "days" && !!d && !!d.s && !d.launched && Date.now() >= LAUNCH && d.s.adoptDay < mskDayIndex(LAUNCH);
   }
-  // Плашка официального старта для тех, кто завёл зверя в тесте
+  // Плашка официального старта для тех, кто завёл зверя в тесте. Под ней — прежний экран
+  // игрока, каким он был в последний день перед стартом, приглушённый и неактивный.
   Widget.prototype.showLaunch = function () {
     var self = this, d = this.data, P = PETS[d.pet];
     this.launchShown = true;
-    this.box.innerHTML = '<div class="wrap panel lay-1 launch" lang="ru"><section class="card">' +
-      '<h1>Игра началась</h1><img src="' + sprite(d.pet, "normal") + '" alt="' + esc(P.name) + '">' +
+    if (!this.launchOrig) this.launchOrig = d.s;
+    var snap = JSON.parse(JSON.stringify(this.launchOrig));
+    var lastTest = Math.min(LAST_DAY, mskDayIndex(LAUNCH) - snap.adoptDay);
+    while (snap.day < lastTest) nextDay(snap, true);
+    snap.achNew = []; d.s = snap;
+    this.lay = this.layoutFor(this.host.getBoundingClientRect().width);
+    this.box.innerHTML = template(this.mode, d.pet, this.lay);
+    try { this.achSig = null; this.bindCuts(); this.renderAlts(); this.buildGallery(); this.render(); } catch (e) {}
+    var game = this.box.firstElementChild;
+    if (game) { game.inert = true; game.setAttribute("aria-hidden", "true"); }
+    d.s = this.launchOrig;
+    this.watchResize();
+    var veil = document.createElement("div");
+    veil.className = "launch-veil";
+    veil.innerHTML = '<div class="wrap panel lay-1 launch" lang="ru" role="dialog" aria-modal="true" aria-labelledby="pitomnik-launch-title"><section class="card">' +
+      '<h1 id="pitomnik-launch-title">Игра началась</h1><img src="' + sprite(d.pet, "normal") + '" alt="' + esc(P.name) + '">' +
       "<p>Это официальный старт игры, поэтому с сегодняшнего дня ваш прогресс обнуляется: дни, шкалы, журнал и достижения начинаются заново.</p>" +
       "<p><b>Оставить того же питомца или хотите сменить?</b></p>" +
       '<div class="row"><button type="button" class="primary" data-id="keepPet">Оставить: ' + esc(P.name) + '</button>' +
       '<button type="button" data-id="changePet">Сменить зверя</button></div></section></div>';
+    this.box.appendChild(veil);
     this.$("keepPet").addEventListener("click", function () {
       d.s = newPet(d.pet, self.mode); d.launched = true;
-      self.launchShown = false; self.queueSave(); self.startGame();
+      self.launchShown = false; self.launchOrig = null; self.queueSave(); self.startGame();
     });
     this.$("changePet").addEventListener("click", function () {
-      d.launched = true; self.launchShown = false; self.skipIntro = true; self.showChooser();
+      d.launched = true; self.launchShown = false; self.launchOrig = null; self.skipIntro = true; self.showChooser();
     });
   };
   Widget.prototype.showChooser = function () {
@@ -1142,6 +1162,17 @@
     var want = String(window.PITOMNIK_LAYOUT || WIDE_LAYOUT);
     return WIDE_FROM[want] && w >= WIDE_FROM[want] ? want : "1";
   };
+  Widget.prototype.watchResize = function () {
+    var self = this;
+    if (this.resizeWatch || !window.ResizeObserver) return;
+    this.resizeWatch = new ResizeObserver(function (en) {
+      var lay = self.layoutFor(en[0].contentRect.width);
+      if (lay === self.lay || !self.data) return;
+      if (self.launchShown) { if (self.launchOrig) self.showLaunch(); }
+      else if (self.box.querySelector(".cols")) self.startGame();
+    });
+    this.resizeWatch.observe(this.host);
+  };
   Widget.prototype.startGame = function () {
     var self = this;
     var text = this.$("text"), kept = text ? text.value : "";
@@ -1153,13 +1184,7 @@
     this.bindCuts();
     this.renderAlts();
     if (this.data.alts && this.data.alts.length) loadAltNames(this.data.alts).then(function () { self.renderAlts(); });
-    if (!this.resizeWatch && window.ResizeObserver) {
-      this.resizeWatch = new ResizeObserver(function (en) {
-        var lay = self.layoutFor(en[0].contentRect.width);
-        if (lay !== self.lay && self.data) self.startGame();
-      });
-      this.resizeWatch.observe(this.host);
-    }
+    this.watchResize();
     this.bind();
     this.tick();
     this.buildGallery();
@@ -1782,7 +1807,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.7" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.8" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
