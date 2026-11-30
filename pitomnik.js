@@ -644,6 +644,8 @@
     ".launch-veil .card { box-shadow: 0 12px 36px rgba(43,30,37,.18); }",
     ".launch img { width: 200px; height: 200px; object-fit: contain; } .launch p { margin: 0; max-width: 34em; }",
     ".launch .altsfield { max-width: 300px; text-align: left; }",
+    ".launch .card > p { align-self: stretch; text-align: justify; hyphens: manual; -webkit-hyphens: manual; }",
+    ".launch .altsfield { align-self: stretch; max-width: none; }",
     ".launch .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }",
     ".cuthead { display: list-item; list-style: disclosure-closed inside; cursor: pointer; font: 500 13px/1.3 var(--display); letter-spacing: .02em; text-transform: uppercase; color: var(--pine); outline: none; }",
     ".cuthead[aria-expanded='true'] { list-style-type: disclosure-open; }",
@@ -1881,7 +1883,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.2.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.2.1" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
