@@ -1869,7 +1869,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.1.3" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.1.4" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
