@@ -741,7 +741,20 @@
     ".gallery button[aria-pressed='true'] { border-color: var(--crimson); box-shadow: 0 0 0 1px var(--crimson); }",
     ".notes { font-size: 13px; color: var(--muted); margin: 10px 0 0; padding-left: 18px; }",
     ".msg { padding: 20px; text-align: center; color: var(--muted); }",
-    ".saving { font-size: 12px; color: var(--muted); }"
+    ".saving { font-size: 12px; color: var(--muted); }",
+    ".intro-tour { background: #fffaf4; border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }",
+    ".intro-tour p, .tour-card p { margin: 0; } .intro-tour h2, .tour-card h2 { text-transform: none; letter-spacing: 0; line-height: 1.45; }",
+    ".tour-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }",
+    "button.tour-start { align-self: flex-start; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #f7efe5; }",
+    ".tour-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }",
+    ".tour-layer { position: fixed; inset: 0; z-index: 2147483100; overflow: hidden; font: 15px/1.5 var(--body); color: var(--ink); text-align: left; }",
+    ".tour-spot { position: absolute; border: 2px solid #d6ad67; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(43,30,37,.68); pointer-events: none; }",
+    ".tour-layer.no-spot { background: rgba(43,30,37,.68); } .tour-layer.no-spot .tour-spot { display: none; }",
+    ".tour-card { position: absolute; left: 50%; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); max-height: 54vh; max-height: min(54dvh, 460px); overflow: auto; overscroll-behavior: contain; background: #fffaf4; border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 9px; box-shadow: 0 8px 35px rgba(0,0,0,.28); }",
+    ".tour-card h2 { font-size: 14px; } .tour-card p { font-size: 14px; line-height: 1.45; }",
+    ".tour-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; } .tour-actions button { font-size: 13px; }",
+    ".tour-actions button[data-tour-next] { flex: 1; } .tour-actions button[data-tour-skip] { border: 0; background: transparent; color: var(--muted); padding: 5px 0; }",
+    "@media (max-height: 480px) { .tour-card { max-height: 65vh; padding: 10px; gap: 5px; } }"
   ].join("\n");
 
   function ensureFonts() {
@@ -771,11 +784,159 @@
   var TIP_GAME = "Только сегодняшнее, иначе зверь обидится и отвернётся на день";
   var TIP_PET = "Чтобы гладить бесконечно, откройте «Пояснения» и найдите кнопку «Отключить лимит»";
   function modeTitle(mode) { return mode === "minutes" ? "Питомник · отладка, минуты" : "Питомник"; }
-  function chooserTemplate(mode) {
+  /* ---------- Обучение ---------- */
+  var TOUR_WELCOME = ["До конца декабря мы предлагаем вам взять под опеку и заботиться об одном из шести рождественских зверей: кормить его, развлекать и добывать новые игрушки. Если к концу месяца зверик останется с вами, он принарядится и вернется к вам с новыми гостинцами.","У всех зверей одинаковые потребности, но разные характеры, причуды и игрушки."];
+  var TOUR_CHOICE = "Выбрать зверика можно только один раз. Если вы ещё не определились, вернитесь к остальным обитателям питомника.";
+  var TOUR_ALTS = "Если у вас есть твинки, можно указать номера их профилей. Тогда сообщения, написанные с этих аккаунтов, тоже можно будет приносить зверику. Добавить или изменить список твинков можно и после заселения. А можно не вносить и оставить за собой возможность завести за твинков других зверей, если достаточно верите в свои силы, что справитесь с двумя, тремя и более.";
+  var TOUR_STEPS = [
+  {
+    "id": "clock",
+    "title": "Знакомство со звериком",
+    "sel": "[data-tour='stage']",
+    "text": [
+      "Игровые сутки совпадают с реальными и сменяются в полночь по Москве. Время идёт, даже когда вас нет на форуме. По таймеру можно узнать, сколько осталось до начала следующего дня.",
+      "Здесь можно наблюдать за своим звериком. По его поведению вы сможете понять, голоден ли он, скучает, болеет или просто занимается своими звериными делами. В течение дня его занятия будут меняться."
+    ],
+    "debugText": [
+      "В отладке одна минута равна одному игровому дню. Время идёт, даже когда страница закрыта. По таймеру можно узнать, сколько осталось до начала следующего дня.",
+      "Здесь можно наблюдать за своим звериком. По его поведению вы сможете понять, голоден ли он, скучает, болеет или просто занимается своими звериными делами. В течение дня его занятия будут меняться."
+    ]
+  },
+  {
+    "id": "food",
+    "title": "Сытость и мысли подряд",
+    "sel": "[data-tour-row='food'],[data-tour-row='thoughts']",
+    "fallback": "[data-tour='stage']",
+    "text": [
+      "Каждая заполненная ячейка — один день, в течение которого зверик будет сыт. Всего его желудок вмещает запас еды на три дня, включая сегодняшний. Пополнять запас можно, не дожидаясь, пока зверик проголодается, но обратите внимание, что запас желудка у него конечный.",
+      "Звери не любят однообразное питание. После десяти мыслей подряд ваш подопечный откажется от следующей и потребует заявку или игровой пост. Любое из этих двух блюд обнулит счётчик мыслей."
+    ]
+  },
+  {
+    "id": "attention",
+    "title": "Шкала внимания",
+    "sel": "[data-tour-row='attention']",
+    "fallback": "[data-tour='stage']",
+    "text": [
+      "Зверику важно ваше общество. Поглаживания и игрушки занимают его только до конца сегодняшнего дня, а участие в форумных играх и интерактивах — до конца завтрашнего. Поглаживания не суммируются, а если вы сначала погладили, а потом донесли сообщение из интерактива, этого все равно хватит зверику на два дня."
+    ]
+  },
+  {
+    "id": "condition",
+    "title": "Состояние и просрочки",
+    "sel": "[data-id='statsCard']",
+    "fallback": "[data-tour='stage']",
+    "text": [
+      "Здесь можно узнать, здоров ли зверик и не находится ли он в бегах. Счётчик просрочек показывает, сколько раз вы приносили ему просроченные игры. После второй такой игры зверик сбежит."
+    ]
+  },
+  {
+    "id": "link",
+    "title": "Ссылкоприемник",
+    "sel": "[data-id='text'],[data-id='send']",
+    "text": [
+      "Зверики питаются вашей активностью на форуме. Скопируйте ссылку на конкретное сообщение, которое хотите принести зверику, вставьте её сюда и нажмите «Отдать зверю». Скрипт сам определит, что вы ему принесли: еду или развлечение.",
+      "Каждое сообщение можно использовать только один раз."
+    ],
+    "debugText": [
+      "В отладке вместо ссылок можно использовать текстовые метки или кнопки-примеры. Скрипт сам определит, что вы ему принесли: еду или развлечение.",
+      "Каждое сообщение можно использовать только один раз."
+    ]
+  },
+  {
+    "id": "menu",
+    "title": "Чем кормить и когда",
+    "sel": ".half.food ul.notes",
+    "text": [
+      "У разных блюд разная питательность. Мысль насыщает зверика на один день, заявка — на два, а игровой пост — на три. Можно сочетать блюда или кормить зверика несколькими одинаковыми, пока позволяет размер его желудка: например, три мысли в день (но тогда быстрее растет шкала мыслей), две заявки в день, один пост в день или одна мысль и одна заявка за день.",
+      "Обращайте внимание на свежесть еды. Мысли должны быть написаны сегодня, а заявки и игровые посты — сегодня или вчера. Нажав на эти иконки, вы сможете освежить в памяти сроки годности каждого блюда."
+    ]
+  },
+  {
+    "id": "foodRules",
+    "title": "Пояснения к кормлению",
+    "sel": ".half.food details > summary",
+    "open": ".half.food details",
+    "text": [
+      "Здесь собраны подробные правила кормления: что делать при несварении, почему зверику может надоесть еда и как избежать побега."
+    ]
+  },
+  {
+    "id": "pet",
+    "title": "Погладить",
+    "sel": "[data-id='scratch']",
+    "text": [
+      "Для поглаживаний не нужно ничего писать на форуме. Просто нажмите на эту кнопку, и зверику хватит вашего внимания до конца дня."
+    ]
+  },
+  {
+    "id": "attentionRules",
+    "title": "Пояснения к вниманию",
+    "sel": ".half.attn details > summary,[data-id='petLimit']",
+    "open": ".half.attn details",
+    "text": [
+      "Здесь можно подробнее узнать о развлечениях, последствиях просроченных игр и отключить лимит поглаживаний, если одного раза в день вам категорически недостаточно."
+    ]
+  },
+  {
+    "id": "alts",
+    "title": "Твинки",
+    "sel": "[data-id='altsLine']",
+    "onlyDays": true,
+    "text": [
+      "Здесь можно в любой момент изменить список персонажей, чьи сообщения принимает ваш зверик."
+    ]
+  },
+  {
+    "id": "ach",
+    "title": "Достижения",
+    "sel": "[data-id='achToggle'],.avail",
+    "ach": true,
+    "text": [
+      "За заботу о зверике вы будете получать достижения. У каждого зверя восемь собственных игрушек, которые открываются по мере выполнения соответствующих условий. Нажмите на заголовок, чтобы посмотреть их список и свой прогресс.",
+      "Все заработанные игрушки появятся здесь. Нажмите на иконку игрушки, чтобы поиграть со звериком и увидеть его реакцию. Каждый день можно использовать одну игрушку на выбор."
+    ]
+  },
+  {
+    "id": "journal",
+    "title": "Журнал",
+    "sel": "[data-id='logCut'] > summary",
+    "open": "[data-id='logCut']",
+    "text": [
+      "Здесь хранится история ваших взаимодействий со звериком: кормления, игры, достижения, болезни и прочие происшествия."
+    ]
+  },
+  {
+    "id": "others",
+    "title": "Другие звери",
+    "sel": "[data-id='othersCut'] > summary",
+    "open": "[data-id='othersCut']",
+    "shared": true,
+    "text": [
+      "Здесь можно наблюдать за другими обитателями питомника, узнавать, кто их приютил, чем они занимаются и насколько хорошо о них заботятся."
+    ]
+  },
+  {
+    "id": "end",
+    "title": "Всё готово!",
+    "sel": "[data-tour='stage']",
+    "text": [
+      "Ваш зверик уже освоился на новом месте, но пока ждёт первой кормёжки. Не забывайте навещать его, и к концу декабря узнаете, каким он станет и что принесёт вам в подарок."
+    ],
+    "repeatText": [
+      "Не забывайте навещать зверика, и к концу декабря узнаете, каким он станет и что принесёт вам в подарок."
+    ]
+  }
+];
+  function tourParagraphs(paragraphs) { return paragraphs.map(function (p) { return "<p>" + esc(p) + "</p>"; }).join(""); }
+  function tourSteps(mode, shared) { return TOUR_STEPS.filter(function (s) { return (!s.onlyDays || mode === "days") && (!s.shared || shared); }); }
+  function chooserTemplate(mode, skipped) {
     var cards = Object.keys(PETS).map(function (k) {
       return '<button type="button" data-choose="' + k + '"><img src="' + sprite(k, "normal") + '" alt=""><b>' + PETS[k].name + "</b><small>" + PET_BLURB[k] + "</small></button>";
     }).join("");
-    return '<div class="wrap panel lay-1"><header><h1>' + modeTitle(mode) + '</h1><p class="sub">Выбери зверя. Выбор делается один раз, сменить зверя потом будет нельзя.</p></header>' +
+    return '<div class="wrap panel lay-1"><header><h1>' + modeTitle(mode) + '</h1></header>' +
+      '<div class="intro-tour" data-id="welcomeTour"' + (skipped ? " hidden" : "") + '><span class="tour-count">1 из ' + (tourSteps(mode, Shared.on()).length + 2) + '</span><h2>Добро пожаловать в питомник тамагочи!</h2>' + tourParagraphs(TOUR_WELCOME) +
+      '<button type="button" class="tour-start" data-id="skipIntro">Пропустить обучение</button></div>' +
       '<div class="choose" data-id="choose">' + cards + "</div>" +
       '<div class="card confirm" data-id="confirm" hidden></div></div>';
   }
@@ -785,9 +946,10 @@
     var header = (debug
         ? "<header><h1>" + modeTitle(mode) + '</h1><p class="sub">' + PETS[petKey].name + ". Одна минута здесь равна одному дню, весь цикл проходит за 31 минуту.</p></header>"
         : "<header><h1>" + PETS[petKey].name + "</h1></header>");
+    header += '<button type="button" class="tour-start" data-id="tourStart">Обучение</button>';
     // на телефоне боковые блоки уезжают во вторую колонку, которая листается вбок
     if (!lay || lay === "1") header = header.replace("<header>", '<header class="hophead">').replace("</header>", '<button type="button" class="hop" data-id="toSide">Достижения →</button></header>');
-    var stage = '<section class="card">' +
+    var stage = '<section class="card" data-tour="stage">' +
       '<div class="when"><div class="date" data-id="date"></div><div class="clock"><span data-id="countdown"></span>' + (debug ? '<button type="button" data-id="pause">Пауза</button>' : "") + "</div></div>" +
       '<div class="stage"><img data-id="petimg" alt=""></div>' +
       '<div class="caption" data-id="caption"></div><p class="subcap" data-id="subcap" hidden></p>' +
@@ -894,22 +1056,27 @@
   }
   Widget.prototype.showChooser = function () {
     var self = this;
-    this.box.innerHTML = chooserTemplate(this.mode);
-    var confirm = this.$("confirm"), grid = this.$("choose");
+    this.box.innerHTML = chooserTemplate(this.mode, this.skipIntro);
+    var confirm = this.$("confirm"), grid = this.$("choose"), welcome = this.$("welcomeTour");
+    this.$("skipIntro").addEventListener("click", function () { self.skipIntro = true; welcome.hidden = true; });
     this.root.querySelectorAll("[data-choose]").forEach(function (b) {
       b.addEventListener("click", function () {
         var k = b.dataset.choose;
-        grid.hidden = true;
+        grid.hidden = true; welcome.hidden = true;
         confirm.hidden = false;
-        confirm.innerHTML = '<img src="' + sprite(k, "normal") + '" alt=""><p><b>' + PETS[k].name + "</b>. Берёшь насовсем? Сменить зверя потом будет нельзя.</p>" +
-          (self.mode === "days" ? '<label class="altsfield">Твинки, если хотите, чтобы их сообщения тоже кормили этого зверя' +
+        confirm.innerHTML = (self.skipIntro ? "" : '<span class="tour-count">2 из ' + (tourSteps(self.mode, Shared.on()).length + 2) + '</span>') +
+          '<img src="' + sprite(k, "normal") + '" alt=""><p><b>' + PETS[k].name + "</b></p><p>" + esc(TOUR_CHOICE) + "</p>" +
+          (self.mode === "days" ? (self.skipIntro ? "" : '<p>' + esc(TOUR_ALTS) + '</p>') + '<label class="altsfield">Твинки, если хотите, чтобы их сообщения тоже кормили этого зверя' +
             '<input type="text" inputmode="numeric" autocomplete="off" data-id="altsInput" placeholder="номера профилей через запятую"></label>' +
             '<p class="hint">Номер профиля — цифры в адресе профиля после <code>id=</code>. Можно оставить пустым и добавить потом.</p>' : "") +
-          '<div class="row"><button type="button" class="primary" data-id="take">Взять</button><button type="button" data-id="back">Назад</button></div>';
-        self.$("back").addEventListener("click", function () { confirm.hidden = true; grid.hidden = false; });
+          '<div class="row"><button type="button" class="primary" data-id="take">Взять</button><button type="button" data-id="back">Назад</button></div>' +
+          (self.skipIntro ? "" : '<button type="button" class="tour-start" data-id="skipConfirm">Пропустить обучение</button>');
+        self.$("back").addEventListener("click", function () { confirm.hidden = true; grid.hidden = false; welcome.hidden = !!self.skipIntro; });
+        var skip = self.$("skipConfirm");
+        if (skip) skip.addEventListener("click", function () { self.skipIntro = true; skip.hidden = true; var count = confirm.querySelector(".tour-count"); if (count) count.hidden = true; });
         self.$("take").addEventListener("click", function () {
           var ai = self.$("altsInput");
-          self.data = { v: 2, pet: k, s: newPet(k, self.mode), key: randomKey(), alts: ai ? parseAlts(ai.value) : [] };
+          self.data = { v: 2, pet: k, s: newPet(k, self.mode), key: randomKey(), alts: ai ? parseAlts(ai.value) : [], ui: { tourDone: !!self.skipIntro, tourStep: 0, tourFirst: !self.skipIntro } };
           self.queueSave();
           self.startGame();
         });
@@ -925,6 +1092,7 @@
     var text = this.$("text"), kept = text ? text.value : "";
     this.lay = this.layoutFor(this.host.getBoundingClientRect().width);
     this.box.innerHTML = template(this.mode, this.data.pet, this.lay);
+    this.$("tourStart").addEventListener("click", function () { self.startTour(true); });
     this.achSig = null;
     if (kept) this.$("text").value = kept;
     this.bindCuts();
@@ -949,7 +1117,137 @@
       this.othersTimer = setInterval(function () { self.loadOthers(); }, 5 * 60000);
       setInterval(function () { self.renderOthers(); }, 15000);
     }
+    if (this.tourActive) { this.box.inert = true; this.renderTour(); }
+    else if (this.data.ui && this.data.ui.tourFirst && !this.data.ui.tourDone) this.startTour(false);
   };
+
+  /* ---------- Пошаговое знакомство с интерфейсом ---------- */
+  Widget.prototype.startTour = function (repeat) {
+    if (this.tourActive) return;
+    var pop = this.$("pop");
+    if (pop && !pop.hidden) return;
+    var self = this, ui = this.data.ui || (this.data.ui = {});
+    this.tourActive = true;
+    this.tourRepeat = repeat;
+    this.tourSteps = tourSteps(this.mode, Shared.on());
+    this.tourIndex = repeat ? 0 : Math.max(0, Math.min(this.tourSteps.length - 1, Number(ui.tourStep) || 0));
+    this.tourOriginal = { achOpen: !!ui.achOpen, logOpen: !!ui.logOpen, othersOpen: !!ui.othersOpen };
+    this.tourDetails = [];
+    this.tourPrevFocus = this.root.activeElement;
+    this.box.inert = true;
+    var layer = document.createElement("div");
+    layer.className = "tour-layer";
+    layer.innerHTML = '<div class="tour-spot" aria-hidden="true"></div><div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="pitomnik-tour-title"><span class="tour-count" data-tour-count></span><h2 id="pitomnik-tour-title"></h2><div data-tour-copy></div><div class="tour-actions"><button type="button" data-tour-prev>Назад</button><button type="button" class="primary" data-tour-next>Далее</button><button type="button" data-tour-skip>Пропустить обучение</button></div></div>';
+    this.root.appendChild(layer); this.tourLayer = layer;
+    layer.querySelector("[data-tour-prev]").addEventListener("click", function () { self.moveTour(-1); });
+    layer.querySelector("[data-tour-next]").addEventListener("click", function () { self.moveTour(1); });
+    layer.querySelector("[data-tour-skip]").addEventListener("click", function () { self.endTour(); });
+    layer.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { e.preventDefault(); self.endTour(); return; }
+      if (e.key !== "Tab") return;
+      var buttons = Array.prototype.filter.call(layer.querySelectorAll("button"), function (b) { return !b.disabled; });
+      if (!buttons.length) return;
+      var first = buttons[0], last = buttons[buttons.length - 1], active = self.root.activeElement;
+      if (e.shiftKey && (active === first || buttons.indexOf(active) < 0)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (active === last || buttons.indexOf(active) < 0)) { e.preventDefault(); first.focus(); }
+    });
+    layer.addEventListener("wheel", function (e) { if (!e.target.closest(".tour-card")) e.preventDefault(); }, { passive: false });
+    this.tourPosition = function () { if (self.tourActive) self.placeTour(false); };
+    window.addEventListener("resize", this.tourPosition);
+    window.addEventListener("scroll", this.tourPosition, true);
+    this.renderTour();
+  };
+  Widget.prototype.moveTour = function (delta) {
+    if (!this.tourActive) return;
+    var next = this.tourIndex + delta;
+    if (next >= this.tourSteps.length) { this.endTour(); return; }
+    if (next < 0) return;
+    this.tourIndex = next;
+    if (!this.tourRepeat) { this.data.ui.tourStep = next; this.queueSave(); }
+    this.renderTour();
+  };
+  Widget.prototype.tourTargets = function (step) {
+    var visible = function (el) { return el.getClientRects().length > 0 && !el.closest("[hidden]"); };
+    var found = Array.prototype.filter.call(this.root.querySelectorAll(step.sel), visible);
+    if (!found.length && step.fallback) found = Array.prototype.filter.call(this.root.querySelectorAll(step.fallback), visible);
+    return found;
+  };
+  Widget.prototype.renderTour = function () {
+    if (!this.tourActive || !this.tourLayer) return;
+    var step = this.tourSteps[this.tourIndex], layer = this.tourLayer, ui = this.data.ui;
+    // Раскрываем только текущий кат; временное раскрытие не должно менять предпочтения игрока.
+    this.tourDetails.forEach(function (x) { if (x.el.isConnected) x.el.open = x.open; });
+    this.tourDetails = [];
+    if (step.open) {
+      var detail = this.root.querySelector(step.open);
+      if (detail) { this.tourDetails.push({ el: detail, open: detail.open }); detail.open = true; }
+    }
+    this.achSig = null;
+    this.renderAch(!!(this.state().runaway || this.state().sulkDay === this.state().day || isFinal(this.state())));
+    var offset = this.tourRepeat ? 0 : 2;
+    layer.querySelector("[data-tour-count]").textContent = (this.tourIndex + 1 + offset) + " из " + (this.tourSteps.length + offset);
+    layer.querySelector("h2").textContent = step.title;
+    var copy = this.mode === "minutes" && step.debugText ? step.debugText : (this.tourRepeat && step.repeatText ? step.repeatText : step.text);
+    layer.querySelector("[data-tour-copy]").innerHTML = tourParagraphs(copy);
+    layer.querySelector("[data-tour-prev]").disabled = this.tourIndex === 0;
+    var next = layer.querySelector("[data-tour-next]");
+    next.textContent = this.tourIndex === this.tourSteps.length - 1 ? "Начать заботиться о зверике" : "Далее";
+    layer.querySelector(".tour-card").scrollTop = 0;
+    this.placeTour(true);
+    try { next.focus({ preventScroll: true }); } catch (e) { next.focus(); }
+  };
+  Widget.prototype.placeTour = function (reveal) {
+    if (!this.tourActive || !this.tourLayer) return;
+    var layer = this.tourLayer, step = this.tourSteps[this.tourIndex], card = layer.querySelector(".tour-card"), spot = layer.querySelector(".tour-spot");
+    var targets = this.tourTargets(step), vw = window.innerWidth, vh = window.innerHeight;
+    function bounds() {
+      var r = targets.map(function (t) { return t.getBoundingClientRect(); });
+      return { left: Math.min.apply(null, r.map(function (x) { return x.left; })), right: Math.max.apply(null, r.map(function (x) { return x.right; })), top: Math.min.apply(null, r.map(function (x) { return x.top; })), bottom: Math.max.apply(null, r.map(function (x) { return x.bottom; })) };
+    }
+    if (reveal && targets.length) {
+      var cols = this.$("cols"), col = targets[0].closest(".colx");
+      if (this.lay === "1" && cols && col) {
+        cols.scrollLeft = col.offsetLeft - cols.firstElementChild.offsetLeft;
+      }
+      var before = bounds(), room = Math.max(80, vh - card.offsetHeight - 36);
+      var aim = Math.max(14, (room - Math.min(room, before.bottom - before.top)) / 2 + 8);
+      window.scrollBy(0, before.top - aim);
+    }
+    var b = targets.length ? bounds() : null;
+    var left = b ? Math.max(4, b.left - 5) : 0, right = b ? Math.min(vw - 4, b.right + 5) : 0;
+    var top = b ? Math.max(4, b.top - 5) : 0, bottom = b ? Math.min(vh - 4, b.bottom + 5) : 0;
+    var visible = b && right > left && bottom > top;
+    layer.classList.toggle("no-spot", !visible);
+    if (visible) { spot.style.left = left + "px"; spot.style.top = top + "px"; spot.style.width = (right-left) + "px"; spot.style.height = (bottom-top) + "px"; }
+    var h = card.offsetHeight, y = Math.max(8, vh-h-12);
+    if (visible && bottom+12+h <= vh-8) y = bottom+12;
+    else if (visible && top-12-h >= 8) y = top-12-h;
+    else if (!visible) y = Math.max(8, (vh-h)/2);
+    card.style.top = y + "px";
+  };
+  Widget.prototype.endTour = function () {
+    if (!this.tourActive) return;
+    this.tourActive = false;
+    var ui = this.data.ui || (this.data.ui = {});
+    this.tourDetails.forEach(function (x) { if (x.el.isConnected) x.el.open = x.open; });
+    ui.achOpen = this.tourOriginal.achOpen;
+    ui.logOpen = this.tourOriginal.logOpen;
+    ui.othersOpen = this.tourOriginal.othersOpen;
+    var log = this.$("logCut"), others = this.$("othersCut");
+    if (log) log.open = ui.logOpen;
+    if (others) others.open = ui.othersOpen;
+    ui.tourDone = true; ui.tourFirst = false; delete ui.tourStep;
+    window.removeEventListener("resize", this.tourPosition);
+    window.removeEventListener("scroll", this.tourPosition, true);
+    this.tourLayer.remove(); this.tourLayer = null;
+    this.box.inert = false; this.achSig = null;
+    this.queueSave(); this.render();
+    var stage = this.root.querySelector("[data-tour='stage']");
+    if (this.lay === "1") { var cols = this.$("cols"); if (cols) cols.scrollLeft = 0; }
+    if (stage) stage.scrollIntoView({ block: "nearest", inline: "nearest" });
+    var focus = this.$("tourStart"); if (focus) { try { focus.focus({ preventScroll: true }); } catch (e) { focus.focus(); } }
+  };
+
   // Каты журнала и соседей: по умолчанию закрыты, выбор игрока запоминается вместе со зверем
   Widget.prototype.bindCuts = function () {
     var self = this, ui = this.data.ui || (this.data.ui = {});
@@ -960,7 +1258,7 @@
       setTimeout(function () {
         el.addEventListener("toggle", function () {
           if (c[0] === "othersCut" && el.open) self.sizeOthers();
-          if (ui[c[1]] === el.open) return;
+          if (self.tourActive || ui[c[1]] === el.open) return;
           ui[c[1]] = el.open;
           self.queueSave();
         });
@@ -1224,7 +1522,7 @@
     var s = this.state(), card = this.$("achCard");
     if (!card) return;
     achInit(s);
-    var open = !!(this.data.ui && this.data.ui.achOpen);
+    var open = !!(this.data.ui && this.data.ui.achOpen) || !!(this.tourActive && this.tourSteps[this.tourIndex].ach);
     var played = s.toyDay === s.day;
     locked = locked || played;
     var sig = s.ach.join() + "|" + JSON.stringify(s.cnt) + "|" + locked + "|" + played + "|" + open + "|" + Object.keys(missing).length;
@@ -1252,7 +1550,7 @@
   // Карточка «Достижение разблокировано», по одной на каждое новое достижение
   Widget.prototype.showPopup = function () {
     var s = this.state(), pop = this.$("pop"), self = this;
-    if (!pop || !pop.hidden || !s.achNew || !s.achNew.length || this.preview) return;
+    if (this.tourActive || (this.data.ui && this.data.ui.tourFirst && !this.data.ui.tourDone) || !pop || !pop.hidden || !s.achNew || !s.achNew.length || this.preview) return;
     var id = s.achNew[0], a = ACH_BY[id];
     if (!a) { s.achNew.shift(); return; }
     var t = toyOf(s.pet, id), u = sprite(s.pet, "toy_" + id), fb = sprite(s.pet, "petted"), have = !missing[u];
@@ -1359,13 +1657,15 @@
     rows.push(["Мысли подряд", meter(s.streak, 10, "food long") + " " + s.streak + " из 10 " + (s.bored ? pill("скучает", "warn") : ""), "food"]);
     if (!s.runaway) rows.push(["Внимание", l < 1 ? meter(s.attnUntil - s.day + 1, 2, "attn") + " по " + dateOf(s, s.attnUntil) : pill("скучает " + l + "-й день из 2", l >= 2 ? "bad" : "warn"), "attn"]);
     rows.push(["Просрочки", s.staleGames + " из 2 " + (s.sulkDay === s.day ? pill("обижен до полуночи", "bad") : ""), "attn"]);
-    this.$("stats").innerHTML = rows.map(function (r) { return '<dt class="' + r[2] + '">' + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("");
+    var tourRows = { "Состояние": "condition", "Сытость": "food", "Мысли подряд": "thoughts", "Внимание": "attention", "Просрочки": "overdue" };
+    this.$("stats").innerHTML = rows.map(function (r) { var key = tourRows[r[0]]; return '<dt data-tour-row="' + key + '" class="' + r[2] + '">' + r[0] + '</dt><dd data-tour-row="' + key + '">' + r[1] + "</dd>"; }).join("");
 
     this.$("log").innerHTML = s.log.slice().reverse().map(function (e) {
       return '<li tabindex="0" class="' + e.tone + '"><time>' + dateOf(s, e.day, true) + "</time><span>" + esc(e.text) + "</span></li>";
     }).join("");
 
     this.root.querySelectorAll(".gallery button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.key === self.preview)); });
+    if (this.tourActive) this.placeTour(false);
   };
 
   /* ---------- Поиск меток в постах ---------- */
@@ -1397,7 +1697,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.9.4" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "0.9.5" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
