@@ -220,6 +220,9 @@
   function say(s, text, tone) { s.log.push({ day: s.day, text: text, tone: tone || "" }); if (s.log.length > 60) s.log.splice(0, s.log.length - 60); return { text: text, tone: tone || "" }; }
   function hungerDay(s) { return s.day - s.fedUntil; }
   function lonelyDay(s) { return s.day - s.attnUntil; }
+  // Запас выражен днями, включая текущий. На диете запасать еду нельзя.
+  function foodCap(s) { return Math.min(LAST_DAY, s.day + (s.sick ? 0 : 2)); }
+  function attentionCap(s) { return Math.min(LAST_DAY, s.day + 1); }
   function isFinal(s) { return s.day >= LAST_DAY && !s.runaway; }
   function result(ok, r) { r.ok = ok; return r; }
 
@@ -329,14 +332,19 @@
       return result(false, say(s, "Беглеца приманивает только свежий игровой пост.", "warn"));
     }
     if (s.sulkDay === s.day) return result(false, say(s, "Сидит спиной: обижен до полуночи и от еды отворачивается.", "warn"));
-    if (s.fedUntil >= s.day) { s.reaction = "full"; return result(false, say(s, "Не лезет: сыт по " + dateOf(s, s.fedUntil) + ".", "warn")); }
+    if (s.fedUntil >= foodCap(s)) { s.reaction = "full"; return result(false, say(s, "Не лезет: сыт по " + dateOf(s, s.fedUntil) + ".", "warn")); }
     if (stale) {
-      if (!s.sick) { s.sick = { since: s.day, thought: false, scratch: false }; s.reaction = null; return result(true, say(s, "Несвежая еда (" + f.label + "): несварение. Двое суток диеты, кормить только мыслями.", "bad")); }
+      if (!s.sick) {
+        s.sick = { since: s.day, thought: false, scratch: false };
+        s.fedUntil = Math.min(s.fedUntil, s.day - 1);
+        s.reaction = null;
+        return result(true, say(s, "Несвежая еда (" + f.label + "): несварение. Двое суток диеты, кормить только мыслями.", "bad"));
+      }
       return result(false, say(s, "Несвежая еда не кормит, а зверь и так болеет.", "warn"));
     }
     if (s.sick && type !== "thought") return result(false, say(s, cap(f.label) + " не лезет: диета, только мысли.", "warn"));
     if (type === "thought" && s.bored && !s.sick) { s.reaction = "bored"; return result(false, say(s, "Мысли надоели. Нужна заявка или игровой пост.", "warn")); }
-    s.fedUntil = Math.min(LAST_DAY, s.day + f.days - 1);
+    s.fedUntil = Math.min(foodCap(s), Math.max(s.fedUntil, s.day - 1) + f.days);
     s.reaction = null;
     var msg = "Съел: " + f.label + ". Сыт по " + dateOf(s, s.fedUntil) + ".";
     if (type === "thought") {
@@ -354,6 +362,8 @@
   function play(s, stale) {
     if (isFinal(s)) return result(false, say(s, "Финал: зверь уже принёс подарок.", ""));
     if (s.runaway) return result(false, say(s, "Играть не с кем: зверь в бегах.", "warn"));
+    if (s.sulkDay === s.day) return result(false, say(s, "Сидит спиной: обижен до полуночи и играть не хочет.", "warn"));
+    if (s.attnUntil >= attentionCap(s)) return result(false, say(s, "Зверь доволен по " + dateOf(s, s.attnUntil) + ".", "warn"));
     if (stale) {
       s.staleGames += 1; s.reaction = null;
       if (s.staleGames >= 2) {
@@ -363,8 +373,7 @@
       s.sulkDay = s.day;
       return result(true, say(s, "Игра просрочена: зверь обиделся и до полуночи сидит спиной. Этот день не засчитается ни голоду, ни скуке.", "bad"));
     }
-    if (s.sulkDay === s.day) return result(false, say(s, "Сидит спиной: обижен до полуночи и играть не хочет.", "warn"));
-    s.attnUntil = Math.max(s.attnUntil, Math.min(LAST_DAY, s.day + 1));
+    s.attnUntil = attentionCap(s);
     s.reaction = "playing";
     return result(true, say(s, "Поиграли. Внимания хватит по " + dateOf(s, s.attnUntil) + ".", "good"));
   }
@@ -499,11 +508,11 @@
     if (s.runaway) return { send: { text: "Приманить постом" }, pet: { lock: true, text: "Погладить" } };
     // день обиды: всё замирает, тексты те же, ссылкоприемник тоже неактивен
     if (s.sulkDay === day) return { send: { lock: true, text: "Отдать зверю" }, pet: { lock: true, text: "Погладить" }, inputOff: true };
-    var fed = s.fedUntil >= day;
-    var gameHelps = s.attnUntil < day; // подсказка про игру, только пока зверь не доволен
+    var fed = s.fedUntil >= foodCap(s);
+    var gameHelps = s.attnUntil < attentionCap(s); // есть место для внимания на завтра
     var petHelps = petFree || s.attnUntil < day || !!(s.sick && !s.sick.scratch);
     return {
-      // сытый зверь: кнопка бледная, пока поле пустое; вставили ссылку — снова «Отдать зверю»
+      // полный запас еды: кнопка бледная, пока поле пустое; вставили ссылку — снова «Отдать зверю»
       send: !fed || hasText ? { text: "Отдать зверю" } : { lock: true, text: "Зверь сыт", hint: gameHelps ? "Вставьте ссылку, чтобы поиграть" : "" },
       pet: petHelps ? { text: "Погладить" } : { lock: true, text: "Зверь доволен" }
     };
