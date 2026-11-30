@@ -929,7 +929,7 @@
     "title": "Всё готово!",
     "sel": "[data-tour='stage']",
     "text": [
-      "Ваш зверик уже освоился на новом месте, но пока ждёт первой кормёжки. Не забывайте навещать его, и к концу декабря узнаете, каким он станет и что принесёт вам в подарок."
+      "Сегодня ваш зверь сыт и доволен, но покормить его можно уже сейчас. Не забывайте навещать его, и к концу декабря узнаете, каким он станет и что принесёт вам в подарок."
     ],
     "repeatText": [
       "Не забывайте навещать зверика, и к концу декабря узнаете, каким он станет и что принесёт вам в подарок."
@@ -1730,7 +1730,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.1" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
