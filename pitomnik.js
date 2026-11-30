@@ -21,6 +21,9 @@
 
   /* ---------- Настройки игры ---------- */
   var LAST_DAY = 31;
+  // Официальный старт: 1 декабря 00:00 по Москве. Звери, заведённые раньше (тестовые),
+  // в этот момент обнуляются: хозяин выбирает, оставить зверя или взять другого.
+  var LAUNCH = +(window.PITOMNIK_LAUNCH || Date.UTC(2026, 10, 30, 21, 0, 0));
   var MINUTE_DAY_MS = 60000;
   var MSK_OFFSET_MS = 3 * 3600000; // Москва: UTC+3 круглый год
   var CODES = { mys: "thought", zay: "claim", pst: "post", igr: "play" };
@@ -204,12 +207,12 @@
   /* ---------- Правила ---------- */
   function newPet(key, mode) {
     var s = {
-      pet: key, day: 1, fedUntil: 0, attnUntil: 1, streak: 0, bored: false, sick: null, runaway: null,
+      pet: key, day: 1, fedUntil: 1, attnUntil: 1, gift: 1, streak: 0, bored: false, sick: null, runaway: null,
       reaction: null, staleGames: 0, sulkDay: null, eaten: [], log: [],
       start: Date.now(), pausedAt: null, adoptDay: mskDayIndex(Date.now()), cal: mode === "days" ? "real" : "dec",
       ach: [], achNew: [], cnt: { full: 0, varied: 0, happy: 0, strokes: 0, posts: 0 }
     };
-    say(s, "Зверь заведён в питомнике и ждёт первую кормёжку.", "");
+    say(s, "Зверь заведён в питомнике. Сегодня он сыт и доволен, но покормить можно уже сейчас.", "");
     return s;
   }
   // Номер игрового дня → дата. В суточной версии даты настоящие, в минутной декабрьские.
@@ -317,6 +320,8 @@
     }
   }
 
+  // День выбора зверя: он сыт «в подарок», но первую кормёжку всё равно принимает
+  function giftOpen(s) { return s.gift === s.day && !s.giftFed && s.fedUntil === s.day; }
   function feed(s, type, stale) {
     var f = FOOD[type];
     achInit(s);
@@ -344,8 +349,8 @@
     }
     if (s.sick && type !== "thought") return result(false, say(s, cap(f.label) + " не лезет: диета, только мысли.", "warn"));
     if (type === "thought" && s.bored && !s.sick) { s.reaction = "bored"; return result(false, say(s, "Мысли надоели. Нужна заявка или игровой пост.", "warn")); }
-    s.fedUntil = Math.min(foodCap(s), Math.max(s.fedUntil, s.day - 1) + f.days);
-    s.reaction = null;
+    s.fedUntil = Math.min(foodCap(s), (giftOpen(s) ? s.day - 1 : Math.max(s.fedUntil, s.day - 1)) + f.days);
+    s.reaction = null; s.giftFed = true;
     var msg = "Съел: " + f.label + ". Сыт по " + dateOf(s, s.fedUntil) + ".";
     if (type === "thought") {
       s.streak += 1;
@@ -593,6 +598,9 @@
     ".hophead { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }",
     "button.hop { flex: none; border: 0; background: none; padding: 4px 0; font: 500 13px/1.2 var(--body); color: var(--pine); cursor: pointer; }",
     "button.hop.back { align-self: flex-start; padding: 0; }",
+    ".launch .card { text-align: center; align-items: center; gap: 12px; } .launch h1 { margin: 0; }",
+    ".launch img { width: 200px; height: 200px; object-fit: contain; } .launch p { margin: 0; max-width: 34em; }",
+    ".launch .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }",
     ".cuthead { display: list-item; list-style: disclosure-closed inside; cursor: pointer; font: 500 13px/1.3 var(--display); letter-spacing: .02em; text-transform: uppercase; color: var(--pine); outline: none; }",
     ".cuthead[aria-expanded='true'] { list-style-type: disclosure-open; }",
     ".cuthead:focus-visible { text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 4px; }",
@@ -1048,12 +1056,33 @@
         self.data = d;
         if (!d.s.cal) d.s.cal = mode === "days" ? "real" : "dec";
         if (!d.s.ach) { achInit(d.s); self.queueSave(); }
-        if (!d.key) { d.key = randomKey(); self.queueSave(); } else self.queuePush();
-        self.startGame();
+        if (!d.key) { d.key = randomKey(); self.queueSave(); } else if (!needsLaunch(mode, d)) self.queuePush();
+        if (needsLaunch(mode, d)) self.showLaunch(); else self.startGame();
       }
       else self.showChooser();
     });
   }
+  function needsLaunch(mode, d) {
+    return mode === "days" && !!d && !!d.s && !d.launched && Date.now() >= LAUNCH && d.s.adoptDay < mskDayIndex(LAUNCH);
+  }
+  // Плашка официального старта для тех, кто завёл зверя в тесте
+  Widget.prototype.showLaunch = function () {
+    var self = this, d = this.data, P = PETS[d.pet];
+    this.launchShown = true;
+    this.box.innerHTML = '<div class="wrap panel lay-1 launch" lang="ru"><section class="card">' +
+      '<h1>Игра началась</h1><img src="' + sprite(d.pet, "normal") + '" alt="' + esc(P.name) + '">' +
+      "<p>Это официальный старт игры, поэтому с сегодняшнего дня ваш прогресс обнуляется: дни, шкалы, журнал и достижения начинаются заново.</p>" +
+      "<p><b>Оставить того же питомца или хотите сменить?</b></p>" +
+      '<div class="row"><button type="button" class="primary" data-id="keepPet">Оставить: ' + esc(P.name) + '</button>' +
+      '<button type="button" data-id="changePet">Сменить зверя</button></div></section></div>';
+    this.$("keepPet").addEventListener("click", function () {
+      d.s = newPet(d.pet, self.mode); d.launched = true;
+      self.launchShown = false; self.queueSave(); self.startGame();
+    });
+    this.$("changePet").addEventListener("click", function () {
+      d.launched = true; self.launchShown = false; self.skipIntro = true; self.showChooser();
+    });
+  };
   Widget.prototype.showChooser = function () {
     var self = this;
     this.box.innerHTML = chooserTemplate(this.mode, this.skipIntro);
@@ -1067,7 +1096,7 @@
         confirm.innerHTML = (self.skipIntro ? "" : '<span class="tour-count">2 из ' + (tourSteps(self.mode, Shared.on()).length + 2) + '</span>') +
           '<img src="' + sprite(k, "normal") + '" alt=""><p><b>' + PETS[k].name + "</b></p><p>" + esc(TOUR_CHOICE) + "</p>" +
           (self.mode === "days" ? (self.skipIntro ? "" : '<p>' + esc(TOUR_ALTS) + '</p>') + '<label class="altsfield">Твинки, если хотите, чтобы их сообщения тоже кормили этого зверя' +
-            '<input type="text" inputmode="numeric" autocomplete="off" data-id="altsInput" placeholder="номера профилей через запятую"></label>' +
+            '<input type="text" inputmode="numeric" autocomplete="off" data-id="altsInput" placeholder="номера профилей через запятую" value="' + esc(((self.data && self.data.alts) || []).join(", ")) + '"></label>' +
             '<p class="hint">Номер профиля — цифры в адресе профиля после <code>id=</code>. Можно оставить пустым и добавить потом.</p>' : "") +
           '<div class="row"><button type="button" class="primary" data-id="take">Взять</button><button type="button" data-id="back">Назад</button></div>' +
           (self.skipIntro ? "" : '<button type="button" class="tour-start" data-id="skipConfirm">Пропустить обучение</button>');
@@ -1076,7 +1105,9 @@
         if (skip) skip.addEventListener("click", function () { self.skipIntro = true; skip.hidden = true; var count = confirm.querySelector(".tour-count"); if (count) count.hidden = true; });
         self.$("take").addEventListener("click", function () {
           var ai = self.$("altsInput");
-          self.data = { v: 2, pet: k, s: newPet(k, self.mode), key: randomKey(), alts: ai ? parseAlts(ai.value) : [], ui: { tourDone: !!self.skipIntro, tourStep: 0, tourFirst: !self.skipIntro } };
+          var old = self.data || {};
+          self.data = { v: 2, pet: k, s: newPet(k, self.mode), key: old.key || randomKey(), alts: ai ? parseAlts(ai.value) : (old.alts || []), launched: true,
+            ui: Object.assign({}, old.ui || {}, { tourDone: !!self.skipIntro, tourStep: 0, tourFirst: !self.skipIntro }) };
           self.queueSave();
           self.startGame();
         });
@@ -1381,6 +1412,8 @@
     }, 400);
   };
   Widget.prototype.tick = function () {
+    if (this.launchShown || !this.data || !this.box.querySelector(".cols")) return;
+    if (needsLaunch(this.mode, this.data)) { this.showLaunch(); return; }
     var changed = false, s = this.data.s, target = this.clock.day(s);
     while (s.day < target) { nextDay(s); changed = true; }
     if (changed) this.queueSave();
@@ -1697,7 +1730,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "0.9.5" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.0" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
