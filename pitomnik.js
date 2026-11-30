@@ -123,6 +123,23 @@
     });
   }
 
+  /* ---------- Сеть ---------- */
+  // Все запросы к форуму и общей таблице идут по одному и не чаще раза в секунду,
+  // сколько бы виджетов ни было на странице: форум не должен чувствовать питомник.
+  var NET_GAP_MS = 1000, netLast = 0, netChain = Promise.resolve();
+  function net(url, opts) {
+    var run = function () {
+      var wait = Math.max(0, netLast + NET_GAP_MS - Date.now());
+      return new Promise(function (ok) { setTimeout(ok, wait); }).then(function () {
+        netLast = Date.now();
+        return fetch(url, opts);
+      });
+    };
+    var p = netChain.then(run, run);
+    netChain = p.then(function () {}, function () {});
+    return p;
+  }
+
   /* ---------- Хранилище ---------- */
   var Store = {
     key: function (mode) { return "pitomnik_" + mode + "_v2"; },
@@ -132,7 +149,7 @@
       if (!this.onForum()) {
         try { return Promise.resolve(JSON.parse(localStorage.getItem(k) || "null")); } catch (e) { return Promise.resolve(null); }
       }
-      return fetch("/api.php?method=storage.get&key=" + encodeURIComponent(k), { credentials: "same-origin" })
+      return net("/api.php?method=storage.get&key=" + encodeURIComponent(k), { credentials: "same-origin" })
         .then(function (r) { return r.json(); })
         .then(function (j) {
           var raw = j && j.response && j.response.storage && j.response.storage.data && j.response.storage.data[k];
@@ -144,7 +161,7 @@
       var k = this.key(mode), v = JSON.stringify(data);
       if (!this.onForum()) { try { localStorage.setItem(k, v); } catch (e) { /* нет хранилища: живём в памяти */ } return Promise.resolve(true); }
       var body = new URLSearchParams({ method: "storage.set", token: window.ForumAPITicket, key: k, value: v });
-      return fetch("/api.php", { method: "POST", body: body, credentials: "same-origin" })
+      return net("/api.php", { method: "POST", body: body, credentials: "same-origin" })
         .then(function (r) { return r.json(); })
         .then(function (j) { return !!(j && j.response); })
         .catch(function () { return false; });
@@ -153,7 +170,7 @@
       var k = this.key(mode);
       if (!this.onForum()) { try { localStorage.removeItem(k); } catch (e) { /* ок */ } return Promise.resolve(true); }
       var body = new URLSearchParams({ method: "storage.delete", token: window.ForumAPITicket, key: k });
-      return fetch("/api.php", { method: "POST", body: body, credentials: "same-origin" }).then(function () { return true; }).catch(function () { return false; });
+      return net("/api.php", { method: "POST", body: body, credentials: "same-origin" }).then(function () { return true; }).catch(function () { return false; });
     }
   };
 
@@ -172,12 +189,12 @@
       Object.keys(data.s).forEach(function (k) { if (k !== "eaten" && k !== "log") st[k] = data.s[k]; });
       // Токен форума сюда не попадает никогда: только ID, ник, зверь, секретный ключ виджета и состояние
       var body = JSON.stringify({ action: "push", mode: mode, user_id: String(window.UserID), name: userName(), pet: data.pet, key: data.key, state: JSON.stringify(st) });
-      return fetch(this.url(), { method: "POST", body: body, headers: { "Content-Type": "text/plain;charset=utf-8" } })
+      return net(this.url(), { method: "POST", body: body, headers: { "Content-Type": "text/plain;charset=utf-8" } })
         .then(function (r) { return r.json(); }).then(function (j) { return !!(j && j.ok); }).catch(function () { return false; });
     },
     list: function (mode) {
       if (!this.on()) return Promise.resolve(null);
-      return fetch(this.url() + "?mode=" + encodeURIComponent(mode))
+      return net(this.url() + "?mode=" + encodeURIComponent(mode))
         .then(function (r) { return r.json(); }).then(function (j) { return j && j.ok ? j.pets : null; }).catch(function () { return null; });
     }
   };
@@ -480,7 +497,7 @@
   function loadAltNames(ids) {
     var need = ids.filter(function (id) { return !altNames[id]; });
     if (!need.length || !Store.onForum()) return Promise.resolve();
-    return fetch("/api.php?method=users.get&user_id=" + need.join(","), { credentials: "same-origin" })
+    return net("/api.php?method=users.get&user_id=" + need.join(","), { credentials: "same-origin" })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         var list = j && j.response && (Array.isArray(j.response) ? j.response : j.response.users);
@@ -495,7 +512,7 @@
     var pid = parsePid(raw);
     if (!pid) return Promise.resolve({ error: "Нужна ссылка на само сообщение: в конце у неё #p и номер поста." });
     if (!Store.onForum()) return Promise.resolve({ error: "Ссылки проверяются только на форуме, под своим аккаунтом." });
-    return fetch("/api.php?method=post.get&post_id=" + pid + "&fields=id,user_id,username,posted,topic_id,forum_id", { credentials: "same-origin" })
+    return net("/api.php?method=post.get&post_id=" + pid + "&fields=id,user_id,username,posted,topic_id,forum_id", { credentials: "same-origin" })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         var p = j && j.response && j.response[0];
@@ -1543,7 +1560,7 @@
       var el = self.$("saving"); if (el) el.textContent = "сохраняю…";
       Store.save(self.mode, self.data).then(function (ok) { if (el) el.textContent = ok ? "" : "не сохранилось, попробую при следующем действии"; });
       self.queuePush();
-    }, 400);
+    }, 1000);
   };
   Widget.prototype.tick = function () {
     if (this.launchShown || !this.data || !this.box.querySelector(".cols")) return;
@@ -1883,7 +1900,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.2.1" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.2.2" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
