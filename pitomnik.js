@@ -25,6 +25,12 @@
   // в этот момент обнуляются: хозяин выбирает, оставить зверя или взять другого.
   var LAUNCH = +(window.PITOMNIK_LAUNCH || Date.UTC(2026, 10, 30, 21, 0, 0));
   var MINUTE_DAY_MS = 60000;
+  // После старта дни считаются от 1 декабря у всех: поздний игрок начинает сразу с текущего дня.
+  // Взять зверя можно до CLOSE_DAY декабря включительно.
+  var CLOSE_DAY = 10;
+  function launchDay() { return mskDayIndex(LAUNCH); }
+  function calDay() { return mskDayIndex(Date.now()) - launchDay() + 1; }
+  function adoptClosed(mode) { return mode === "days" && Date.now() >= LAUNCH && calDay() > CLOSE_DAY; }
   var MSK_OFFSET_MS = 3 * 3600000; // Москва: UTC+3 круглый год
   var CODES = { mys: "thought", zay: "claim", pst: "post", igr: "play" };
   var STALE = "old";
@@ -206,13 +212,16 @@
 
   /* ---------- Правила ---------- */
   function newPet(key, mode) {
+    // до старта (тест) день 1 — день заселения; после старта счёт идёт от 1 декабря
+    var real = mode === "days" && Date.now() >= LAUNCH;
+    var d0 = real ? Math.max(1, Math.min(LAST_DAY, calDay())) : 1;
     var s = {
-      pet: key, day: 1, fedUntil: 1, attnUntil: 1, gift: 1, streak: 0, bored: false, sick: null, runaway: null,
+      pet: key, day: d0, fedUntil: d0, attnUntil: d0, gift: d0, streak: 0, bored: false, sick: null, runaway: null,
       reaction: null, staleGames: 0, sulkDay: null, eaten: [], log: [],
-      start: Date.now(), pausedAt: null, adoptDay: mskDayIndex(Date.now()), cal: mode === "days" ? "real" : "dec",
+      start: Date.now(), pausedAt: null, adoptDay: real ? launchDay() : mskDayIndex(Date.now()), joinDay: d0, cal: mode === "days" ? "real" : "dec",
       ach: [], achNew: [], cnt: { full: 0, varied: 0, happy: 0, strokes: 0, posts: 0 }
     };
-    say(s, "Зверь заведён в питомнике. Сегодня он сыт и доволен, но покормить можно уже сейчас.", "");
+    say(s, "Зверь заведён в питомнике. Сегодня он сыт и доволен.", "");
     return s;
   }
   // Номер игрового дня → дата. В суточной версии даты настоящие, в минутной декабрьские.
@@ -538,6 +547,14 @@
     for (var k = 1; k <= n; k++) cur = (cur + 1 + r(k) % (IDLE.length - 1)) % IDLE.length; // каждый раз одно из трёх других
     return cur;
   }
+  // Окно «Зверь сбежал»: показывается один раз на каждый побег
+  var RUN_WHY = {
+    food: "Два дня подряд он оставался голодным и на третий день ушёл искать еду сам.",
+    attn: "Два дня подряд ему не хватало внимания, и на третий день он ушёл.",
+    both: "Два дня подряд он оставался голодным и без внимания и на третий день ушёл.",
+    games: "Вторая просроченная игра стала последней каплей: зверь обиделся окончательно и ушёл."
+  };
+  var RUN_HOW = "Приманить его обратно можно только свежим игровым постом. Такой пост накормит его только на сегодня — одно деление сытости вместо трёх, — а дальше всё пойдёт как обычно. Если 31 декабря зверь всё ещё будет в бегах, подарка он не принесёт, но вернуть его можно и в сам последний день.";
   var RUN_NOTE = {
     food: "Не оставляйте зверей надолго без еды",
     attn: "Не оставляйте зверей надолго без внимания",
@@ -960,7 +977,7 @@
     "title": "Всё готово!",
     "sel": "[data-tour='stage']",
     "text": [
-      "Сегодня ваш зверь сыт и доволен, но покормить его можно уже сейчас. Не забывайте навещать его, и к концу декабря узнаете, каким он станет и что принесёт вам в подарок."
+      "Сегодня ваш зверь сыт и доволен. Не забывайте навещать его, и к концу декабря узнаете, каким он станет и что принесёт вам в подарок."
     ],
     "repeatText": [
       "Не забывайте навещать зверика, и к концу декабря узнаете, каким он станет и что принесёт вам в подарок."
@@ -1135,11 +1152,16 @@
       self.launchShown = false; self.launchOrig = null; self.queueSave(); self.startGame();
     });
     this.$("changePet").addEventListener("click", function () {
-      d.launched = true; self.launchShown = false; self.launchOrig = null; self.skipIntro = true; self.showChooser();
+      d.launched = true; self.launchShown = false; self.launchOrig = null; self.skipIntro = true; self.lateOk = true; self.showChooser();
     });
   };
   Widget.prototype.showChooser = function () {
     var self = this;
+    if (adoptClosed(this.mode) && !this.lateOk) {
+      this.box.innerHTML = '<div class="wrap panel lay-1" lang="ru"><header><h1>' + modeTitle(this.mode) + '</h1></header>' +
+        '<section class="card"><p class="msg">Заселение в питомник закрылось ' + CLOSE_DAY + ' декабря. Приходите в следующий раз!</p></section></div>';
+      return;
+    }
     this.box.innerHTML = chooserTemplate(this.mode, this.skipIntro);
     var confirm = this.$("confirm"), grid = this.$("choose"), welcome = this.$("welcomeTour");
     this.$("skipIntro").addEventListener("click", function () { self.skipIntro = true; welcome.hidden = true; });
@@ -1671,7 +1693,16 @@
   // Карточка «Достижение разблокировано», по одной на каждое новое достижение
   Widget.prototype.showPopup = function () {
     var s = this.state(), pop = this.$("pop"), self = this;
-    if (this.tourActive || (this.data.ui && this.data.ui.tourFirst && !this.data.ui.tourDone) || !pop || !pop.hidden || !s.achNew || !s.achNew.length || this.preview) return;
+    if (this.tourActive || (this.data.ui && this.data.ui.tourFirst && !this.data.ui.tourDone) || !pop || !pop.hidden || this.preview) return;
+    var runNew = !!(s.runaway && !s.runaway.seen);
+    if (!runNew && (!s.achNew || !s.achNew.length)) return;
+    if (runNew) {
+      pop.innerHTML = '<div class="popcard" role="dialog" aria-modal="true" aria-label="Зверь сбежал">' +
+        '<div class="stage"><img class="scene" data-art data-fb="' + sprite(s.pet, "sulk") + '" src="' + sprite(s.pet, "runaway") + '" alt="' + esc(PETS[s.pet].name + ": сбежал") + '"></div>' +
+        '<p class="got"><b>Ваш зверь сбежал!</b><br>' + esc(RUN_WHY[s.runaway.why] || RUN_WHY.both) + "</p>" +
+        '<p class="grey">' + esc(RUN_HOW) + "</p>" +
+        '<button type="button" class="primary" data-id="popOk">Понятно</button></div>';
+    } else {
     var id = s.achNew[0], a = ACH_BY[id];
     if (!a) { s.achNew.shift(); return; }
     var t = toyOf(s.pet, id), u = sprite(s.pet, "toy_" + id), fb = sprite(s.pet, "petted"), have = !missing[u];
@@ -1683,6 +1714,7 @@
       '<button type="button" class="primary" data-id="popOk">Здорово</button></div>';
     var img = pop.querySelector("img"), badge = pop.querySelector(".badge");
     img.__onfb = function () { badge.hidden = false; };
+    }
     watchArt(pop);
     if (this.lay === "1") { var cols = this.$("cols"); if (cols) cols.scrollLeft = 0; }
     pop.hidden = false;
@@ -1706,7 +1738,8 @@
       if (pop.hidden || !pop.isConnected) { document.removeEventListener("keydown", esc_); return; }
       pop.hidden = true; pop.innerHTML = "";
       document.removeEventListener("keydown", esc_);
-      s.achNew.shift(); self.queueSave(); self.render();
+      if (runNew) s.runaway.seen = true; else s.achNew.shift();
+      self.queueSave(); self.render();
     };
     var esc_ = function (e) { if (e.key === "Escape") close(); };
     document.addEventListener("keydown", esc_);
@@ -1819,7 +1852,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.9" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.1.0" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
