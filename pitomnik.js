@@ -565,13 +565,22 @@
         text: "Несварение: зверь питается только флудом и мыслями" + (left >= 2 ? " ещё 2 дня" : left === 1 ? " ещё 1 день" : ", пока его не покормят мыслью и не погладят") };
     }
     var h = hungerDay(s), l = lonelyDay(s);
-    if (h >= 1) return { key: "hungry", text: s.fedUntil === 0 ? "Ждёт первую кормёжку" : "Грустит у пустой миски, " + h + "-й день",
-      note: s.fedUntil === 0 ? "" : "Покормите зверя " + (h >= 2 ? "сегодня" : "сегодня или завтра") + ", иначе он сбежит" };
-    if (l >= 1) return { key: "lonely", text: "Скучает по хозяину, " + l + "-й день",
+    if (h >= 1) return { key: "hungry", text: s.fedUntil === 0 ? "Ждёт первую кормёжку" : "Грустит у пустой миски, " + h + "-й день", tone: "bad",
+      note: s.fedUntil === 0 ? "" : l >= 1
+        ? "Покормите зверя и уделите ему внимание " + (Math.max(h, l) >= 2 ? "сегодня" : "сегодня или завтра") + ", иначе он сбежит"
+        : "Покормите зверя " + (h >= 2 ? "сегодня" : "сегодня или завтра") + ", иначе он сбежит" };
+    if (l >= 1) return { key: "lonely", text: "Скучает по хозяину, " + l + "-й день", tone: "bad",
       note: "Уделите зверю внимание " + (l >= 2 ? "сегодня" : "сегодня или завтра") + ", иначе он сбежит" };
     if (s.bored) return { key: "bored", text: "Мысли надоели, хочет заявку или пост" };
     var idle = IDLE[idlePick(s, s.day, slot || 0)];
     return { key: idle, text: P.idle[idle] };
+  }
+
+  // Запас только на сегодня: завтра зверь проголодается или заскучает
+  function thinNote(s) {
+    if (s.runaway || s.sick || s.sulkDay === s.day || isFinal(s) || s.day >= LAST_DAY) return "";
+    var f = s.fedUntil === s.day, a = s.attnUntil === s.day;
+    return f && a ? "Еды и внимания хватит только до конца дня" : f ? "Еды хватит только до конца дня" : a ? "Внимания хватит только до конца дня" : "";
   }
 
   /* ---------- Оформление ---------- */
@@ -688,6 +697,8 @@
     ".stats dt.food::before, .group.food::before { background: var(--food); } .stats dt.attn::before, .group.attn::before { background: var(--attn); }",
     ".hint { font-size: 13px; color: var(--muted); }",
     ".subcap { margin: -6px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); font-weight: 400; }",
+    ".subcap.warn { color: var(--warn); } .subcap.bad { color: var(--bad); }",
+    ".today { color: var(--warn); font-weight: 600; }",
     ".duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }",
     ".half { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }",
     ".half > button { align-self: stretch; padding-left: 6px; padding-right: 6px; }",
@@ -1736,8 +1747,9 @@
     img.className = key === "runaway" ? "scene" : "";
     img.alt = P.name + ": " + (this.preview ? (LABELS[key] || P.short[key]) : v.text);
     this.$("caption").textContent = v.text;
-    var sub = this.$("subcap"), note = this.preview ? "" : (v.note || "");
+    var sub = this.$("subcap"), note = this.preview ? "" : (v.note || thinNote(s));
     sub.hidden = !note; if (sub.textContent !== note) sub.textContent = note;
+    sub.className = "subcap" + (this.preview || !note ? "" : v.note ? (v.tone ? " " + v.tone : "") : " warn");
     // в бегах и в обиде показатели не нужны: после карточки сразу ссылкоприемник
     this.$("statsCard").hidden = !!(s.runaway || s.sulkDay === s.day) && !isFinal(s);
     this.$("preview").hidden = !this.preview;
@@ -1763,9 +1775,9 @@
     if (s.runaway) rows.push(["Состояние", pill("в бегах с " + dateOf(s, s.runaway.day), "bad"), ""]);
     else rows.push(["Состояние", pill(isFinal(s) ? "дома, с подарком" : "дома", "good") + " " +
       (s.sick ? pill("несварение", "bad") + ' <span class="hint">с ' + dateOf(s, s.sick.since) + sickNeeds(s.sick) + "</span>" : pill("здоров", "good")), ""]);
-    if (!s.runaway) rows.push(["Сытость", h < 1 ? meter(s.fedUntil - s.day + 1, 3, "food") + " по " + dateOf(s, s.fedUntil) : pill("голоден " + h + "-й день из 2", h >= 2 ? "bad" : "warn"), "food"]);
+    if (!s.runaway) rows.push(["Сытость", h < 1 ? meter(s.fedUntil - s.day + 1, 3, "food") + (s.fedUntil === s.day && thinNote(s) ? ' <span class="today">до конца дня</span>' : " по " + dateOf(s, s.fedUntil)) : pill("голоден " + h + "-й день из 2", h >= 2 ? "bad" : "warn"), "food"]);
     rows.push(["Мысли подряд", meter(s.streak, 10, "food long") + " " + s.streak + " из 10 " + (s.bored ? pill("скучает", "warn") : ""), "food"]);
-    if (!s.runaway) rows.push(["Внимание", l < 1 ? meter(s.attnUntil - s.day + 1, 2, "attn") + " по " + dateOf(s, s.attnUntil) : pill("скучает " + l + "-й день из 2", l >= 2 ? "bad" : "warn"), "attn"]);
+    if (!s.runaway) rows.push(["Внимание", l < 1 ? meter(s.attnUntil - s.day + 1, 2, "attn") + (s.attnUntil === s.day && thinNote(s) ? ' <span class="today">до конца дня</span>' : " по " + dateOf(s, s.attnUntil)) : pill("скучает " + l + "-й день из 2", l >= 2 ? "bad" : "warn"), "attn"]);
     rows.push(["Просрочки", s.staleGames + " из 2 " + (s.sulkDay === s.day ? pill("обижен до полуночи", "bad") : ""), "attn"]);
     var tourRows = { "Состояние": "condition", "Сытость": "food", "Мысли подряд": "thoughts", "Внимание": "attention", "Просрочки": "overdue" };
     this.$("stats").innerHTML = rows.map(function (r) { var key = tourRows[r[0]]; return '<dt data-tour-row="' + key + '" class="' + r[2] + '">' + r[0] + '</dt><dd data-tour-row="' + key + '">' + r[1] + "</dd>"; }).join("");
@@ -1807,7 +1819,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.8" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.9" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
