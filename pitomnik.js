@@ -758,7 +758,7 @@
     ".saving { font-size: 12px; color: var(--muted); }",
     ".intro-tour { background: #fffaf4; border: 1px solid var(--line); border-radius: 12px; padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.5; }",
     ".intro-tour p, .tour-card p { margin: 0; }",
-    ".intro-tour p, .tour-copy p, .confirm .tour-text { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }",
+    ".intro-tour p, .tour-copy p, .confirm .tour-text { text-align: justify; hyphens: manual; -webkit-hyphens: manual; }",
     ".tour-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 2px; }",
     ".intro-tour h2, .tour-card h2 { font: 600 15px/1.35 var(--display); letter-spacing: 0; text-transform: none; color: var(--ink); }",
     ".tour-count { flex: none; font: 400 12px/1.2 var(--body); color: #a3949a; font-variant-numeric: tabular-nums; white-space: nowrap; }",
@@ -1753,7 +1753,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.3" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.4" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
