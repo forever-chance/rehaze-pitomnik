@@ -305,13 +305,18 @@
     s.day += 1;
     s.reaction = null;
     var log = quiet ? function () {} : function (t, tone) { say(s, t, tone); };
-    if (s.sulkDay === s.day - 1) {
+    var wasSulk = s.sulkDay === s.day - 1;
+    if (wasSulk) {
       s.fedUntil += 1; s.attnUntil += 1; s.sulkDay = null;
       log("Обида прошла. День обиды не засчитан ни голоду, ни скуке.", "");
     }
-    if (s.sick && s.day >= s.sick.since + 2) {
-      if (s.sick.thought && s.sick.scratch) { s.sick = null; log("Диета закончилась, зверь здоров.", "good"); unlock(s, "doctor"); }
-      else if (s.day === s.sick.since + 2) log("Двое суток прошли, но за диету не было мысли или поглаживания. Зверь всё ещё болеет.", "warn");
+    // Лечение: два дня подряд, в каждый — свежая мысль и поглаживание. День обиды не считается.
+    if (s.sick && !wasSulk) {
+      var k = s.sick, okDay = k.thought && k.scratch;
+      k.ok = okDay ? (k.ok || 0) + 1 : 0;
+      if (!okDay) log("Вчера на диете не хватило " + (!k.thought && !k.scratch ? "мысли и поглаживания" : !k.thought ? "мысли" : "поглаживания") + ": отсчёт лечения начинается заново.", "warn");
+      k.thought = false; k.scratch = false;
+      if (k.ok >= 2) { s.sick = null; log("Диета закончилась, зверь здоров.", "good"); unlock(s, "doctor"); }
     }
     if (!s.runaway) {
       var h = hungerDay(s), l = lonelyDay(s);
@@ -337,7 +342,7 @@
     if (isFinal(s)) return result(false, say(s, "Финал: зверь уже принёс подарок.", ""));
     if (s.runaway) {
       if (type === "post" && !stale) {
-        s.runaway = null; s.fedUntil = s.day; s.attnUntil = Math.max(s.attnUntil, s.day); s.streak = 0; s.bored = false; s.reaction = "returned";
+        s.runaway = null; s.fedUntil = s.day; s.attnUntil = Math.max(s.attnUntil, s.day); s.streak = 0; s.bored = false; s.staleGames = 0; s.reaction = "returned";
         var r = say(s, "Беглец пришёл на запах игрового поста и вернулся. Сыт на сегодня.", "good");
         s.cnt.posts += 1; unlock(s, "first"); unlock(s, "prodigal"); achCheck(s);
         if (s.day === LAST_DAY) say(s, "Успел к финалу: зверь нарядился и принёс подарок.", "good");
@@ -349,10 +354,10 @@
     if (s.fedUntil >= foodCap(s)) { s.reaction = "full"; return result(false, say(s, "Не лезет: сыт по " + dateOf(s, s.fedUntil) + ".", "warn")); }
     if (stale) {
       if (!s.sick) {
-        s.sick = { since: s.day, thought: false, scratch: false };
+        s.sick = { since: s.day, thought: false, scratch: false, ok: 0 };
         s.fedUntil = Math.min(s.fedUntil, s.day - 1);
         s.reaction = null;
-        return result(true, say(s, "Несвежая еда: несварение. Запас еды обнулён. Диета подразумевает щадящий режим: двое суток по одной свежей мысли в день.", "bad"));
+        return result(true, say(s, "Несвежая еда: несварение. Запас еды обнулён. Чтобы выздороветь, два дня подряд зверю нужны одна свежая мысль и поглаживание в день.", "bad"));
       }
       return result(false, say(s, "Несвежая еда не кормит, а зверь и так болеет.", "warn"));
     }
@@ -513,7 +518,7 @@
     var need = [];
     if (!k.thought) need.push("мысль");
     if (!k.scratch) need.push("погладить");
-    return need.length ? ", ещё нужно: " + need.join(" и ") : ", всё для лечения есть";
+    return need.length ? ", сегодня ещё нужно: " + need.join(" и ") : ", на сегодня всё для лечения есть";
   }
   // Что сейчас могут кнопки: кормить, играть, гладить или уже нечего
   function buttonStates(s, hasText, petFree) {
@@ -547,6 +552,9 @@
     for (var k = 1; k <= n; k++) cur = (cur + 1 + r(k) % (IDLE.length - 1)) % IDLE.length; // каждый раз одно из трёх других
     return cur;
   }
+  // Окно «Несварение»: один раз на каждую болезнь
+  var SICK_WHY = "Вы принесли ему несвежую еду, и весь запас сытости пропал.";
+  var SICK_HOW = "Теперь он на щадящей диете: заявки и посты не ест, только мысли, по одной в сутки. Чтобы выздороветь, два дня подряд ему нужно есть строго по одной мысли и быть поглаженным. Пока этого не случится, болезнь не пройдёт.";
   // Окно «Зверь сбежал»: показывается один раз на каждый побег
   var RUN_WHY = {
     food: "Два дня подряд он оставался голодным и на третий день ушёл искать еду сам.",
@@ -577,9 +585,10 @@
     if (s.reaction === "bored") return { key: "bored", text: "Мысли надоели, хочет заявку или пост" };
     if (s.reaction === "returned") return { key: "normal", text: "Вернулся и доедает пост в теме" };
     if (s.sick) {
-      var left = s.sick.since + 2 - s.day;
-      return { key: "sick", note: "Кормите зверя только свежим кормом!",
-        text: "Несварение: зверь питается только флудом и мыслями" + (left >= 2 ? " ещё 2 дня" : left === 1 ? " ещё 1 день" : ", пока его не покормят мыслью и не погладят") };
+      var kk = s.sick, needs = (!kk.thought ? ["одна свежая мысль"] : []).concat(!kk.scratch ? ["поглаживание"] : []);
+      return { key: "sick", tone: needs.length ? "bad" : "",
+        text: "Несварение, диета: " + ((kk.ok || 0) >= 1 ? "второй" : "первый") + " день лечения из двух",
+        note: needs.length ? "Сегодня для лечения нужно: " + needs.join(" и ") : "На сегодня для лечения всё есть" };
     }
     var h = hungerDay(s), l = lonelyDay(s);
     if (h >= 1) return { key: "hungry", text: s.fedUntil === 0 ? "Ждёт первую кормёжку" : "Грустит у пустой миски, " + h + "-й день", tone: "bad",
@@ -623,8 +632,8 @@
     ".lay-1 .colx { flex: 0 0 calc(100% - 24px); scroll-snap-align: start; scroll-snap-stop: always; }",
     "button.hop { flex: none; border: 0; background: none; padding: 4px 0; font: 500 13px/1.2 var(--body); color: var(--pine); cursor: pointer; }",
     "button.hop.back { align-self: flex-start; padding: 0; }",
-    ".namehead { flex-direction: row; align-items: flex-start; justify-content: space-between; gap: 10px; } .headtxt { min-width: 0; }",
-    ".headr { flex: none; display: flex; align-items: center; gap: 12px; min-height: 22px; }",
+    ".namehead { flex-direction: row; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 10px; } .headtxt { min-width: 0; flex: 1 1 auto; }",
+    ".headr { flex: none; display: flex; align-items: center; gap: 12px; min-height: 22px; margin-left: auto; }",
     "button.tour-link { border: 0; background: none; padding: 2px 0; font: 400 12px/1.2 var(--body); color: #a3949a; cursor: pointer; }",
     "button.tour-link:focus { outline: none; }",
     "button.tour-link:hover, button.tour-link:focus-visible { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }",
@@ -1038,7 +1047,7 @@
         : tipItem("сообщение в разделе флуда — на 1 день", TIP_THOUGHT) + tipItem("заявка в «нужных» — на 2 дня", TIP_CLAIM) + tipItem("игровой пост — на 3 дня", TIP_POST)) +
       "</ul><details><summary>Пояснения</summary>" +
       "<p>Кормить зверика можно до трех раз в день, пока не заполнится шкала сытости. Размер желудка у него рассчитан максимум на три дня, включая сегодняшний. Если блюдо питательнее, чем требуется зверику, остаток пропадет.</p>" +
-      "<p>Кормим только свежим: сообщениями в разделе флуда за сегодня, заявками и постами за сегодня или вчера. От несвежей еды у зверика начнётся несварение, весь запас еды обнулится, и два дня он пробудет на щадящей диете. Во время диеты можно кормить зверика только одной свежей мыслью в сутки.</p>" +
+      "<p>Кормим только свежим: сообщениями в разделе флуда за сегодня, заявками и постами за сегодня или вчера. От несвежей еды у зверика начнётся несварение: весь запас еды обнулится, и два дня он пробудет на щадящей диете. На диете он ест только мысли, по одной в сутки, а чтобы выздороветь, два дня подряд ему нужно есть строго по одной мысли и быть поглаженным. Пока этого не случится, болезнь не пройдёт.</p>" +
       "<p>Одна кормежка — одна ссылка, второй раз она не сработает.</p>" +
       "<p>После 10 мыслей подряд зверику приедается однообразная еда, и он захочет чего-нибудь другого.</p>" +
       "<p>Дважды не поевший зверик сбегает и приманивается обратно только постами.</p></details></div>" +
@@ -1050,7 +1059,7 @@
       "<p>Вам хватит одного поглаживания или игры с игрушкой из достижений, чтобы зверик был довольным до конца дня. Если хочется гладить его чаще, можно отключить лимит поглаживаний, но это только даст вам возможность гладить его чаще, а не продлит довольство от глажки." +
       '<button type="button" class="chip limit" data-id="petLimit">Отключить лимит</button></p>' +
       "<p>Сообщение в разделе игр и интерактивов продлевает довольство зверика до конца следующего дня, даже если сегодня вы его уже гладили или играли с игрушкой. Если шкала внимания заполнена, повторно принести игру не получится.</p>" +
-      "<p>Если ссылка на сообщение в играх старее сегодняшней, зверик обижается и отворачивается на один день, отказываясь от знаков внимания и еды, но прогресс на этот день замораживается. Несите ему ссылки только на сегодняшние ответы в интерактивах.</p>" +
+      "<p>Если ссылка на сообщение в играх старее сегодняшней, зверик обижается и отворачивается на один день, отказываясь от знаков внимания и еды, но прогресс на этот день замораживается. Несите ему ссылки только на сегодняшние ответы в интерактивах. Вторая просроченная игра — последняя капля: зверик сбегает. Если вы его вернёте, счётчик просрочек начнётся заново.</p>" +
       "<p>Оставленный без внимания зверик огорчается и сбегает, а потом приманивается только на самое вкусное — пост.</p></details></div>" +
       "</div>" +
       '<div class="common"><p>Вставляем только свои сообщения.</p>' +
@@ -1695,8 +1704,15 @@
     var s = this.state(), pop = this.$("pop"), self = this;
     if (this.tourActive || (this.data.ui && this.data.ui.tourFirst && !this.data.ui.tourDone) || !pop || !pop.hidden || this.preview) return;
     var runNew = !!(s.runaway && !s.runaway.seen);
-    if (!runNew && (!s.achNew || !s.achNew.length)) return;
-    if (runNew) {
+    var sickNew = !runNew && !!(s.sick && !s.sick.seen);
+    if (!runNew && !sickNew && (!s.achNew || !s.achNew.length)) return;
+    if (sickNew) {
+      pop.innerHTML = '<div class="popcard" role="dialog" aria-modal="true" aria-label="Несварение">' +
+        '<div class="stage"><img data-art data-fb="' + sprite(s.pet, "hungry") + '" src="' + sprite(s.pet, "sick") + '" alt="' + esc(PETS[s.pet].name + ": несварение") + '"></div>' +
+        '<p class="got"><b>У зверя несварение!</b><br>' + esc(SICK_WHY) + "</p>" +
+        '<p class="grey">' + esc(SICK_HOW) + "</p>" +
+        '<button type="button" class="primary" data-id="popOk">Понятно</button></div>';
+    } else if (runNew) {
       pop.innerHTML = '<div class="popcard" role="dialog" aria-modal="true" aria-label="Зверь сбежал">' +
         '<div class="stage"><img class="scene" data-art data-fb="' + sprite(s.pet, "sulk") + '" src="' + sprite(s.pet, "runaway") + '" alt="' + esc(PETS[s.pet].name + ": сбежал") + '"></div>' +
         '<p class="got"><b>Ваш зверь сбежал!</b><br>' + esc(RUN_WHY[s.runaway.why] || RUN_WHY.both) + "</p>" +
@@ -1738,7 +1754,7 @@
       if (pop.hidden || !pop.isConnected) { document.removeEventListener("keydown", esc_); return; }
       pop.hidden = true; pop.innerHTML = "";
       document.removeEventListener("keydown", esc_);
-      if (runNew) s.runaway.seen = true; else s.achNew.shift();
+      if (runNew) s.runaway.seen = true; else if (sickNew) s.sick.seen = true; else s.achNew.shift();
       self.queueSave(); self.render();
     };
     var esc_ = function (e) { if (e.key === "Escape") close(); };
@@ -1852,7 +1868,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.1.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.1.1" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
