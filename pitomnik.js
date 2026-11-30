@@ -595,9 +595,12 @@
     ".lay-1 .cols { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; align-items: flex-start; }",
     ".lay-1 .cols::-webkit-scrollbar { display: none; }",
     ".lay-1 .colx { flex: 0 0 calc(100% - 24px); scroll-snap-align: start; scroll-snap-stop: always; }",
-    ".hophead { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }",
     "button.hop { flex: none; border: 0; background: none; padding: 4px 0; font: 500 13px/1.2 var(--body); color: var(--pine); cursor: pointer; }",
     "button.hop.back { align-self: flex-start; padding: 0; }",
+    ".namehead { flex-direction: row; align-items: flex-start; justify-content: space-between; gap: 10px; } .headtxt { min-width: 0; }",
+    ".headr { flex: none; display: flex; align-items: center; gap: 12px; min-height: 22px; }",
+    "button.tour-link { border: 0; background: none; padding: 2px 0; font: 400 12px/1.2 var(--body); color: #a3949a; cursor: pointer; }",
+    "button.tour-link:hover, button.tour-link:focus-visible { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }",
     ".launch .card { text-align: center; align-items: center; gap: 12px; } .launch h1 { margin: 0; }",
     ".launch img { width: 200px; height: 200px; object-fit: contain; } .launch p { margin: 0; max-width: 34em; }",
     ".launch .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }",
@@ -951,12 +954,15 @@
   // lay: 1 — одна колонка (телефон), 2 — две, 3 — три колонки на широком посте
   function template(mode, petKey, lay) {
     var debug = mode === "minutes";
-    var header = (debug
-        ? "<header><h1>" + modeTitle(mode) + '</h1><p class="sub">' + PETS[petKey].name + ". Одна минута здесь равна одному дню, весь цикл проходит за 31 минуту.</p></header>"
-        : "<header><h1>" + PETS[petKey].name + "</h1></header>");
-    header += '<button type="button" class="tour-start" data-id="tourStart">Обучение</button>';
-    // на телефоне боковые блоки уезжают во вторую колонку, которая листается вбок
-    if (!lay || lay === "1") header = header.replace("<header>", '<header class="hophead">').replace("</header>", '<button type="button" class="hop" data-id="toSide">Достижения →</button></header>');
+    var title = debug
+        ? "<h1>" + modeTitle(mode) + '</h1><p class="sub">' + PETS[petKey].name + ". Одна минута здесь равна одному дню, весь цикл проходит за 31 минуту.</p>"
+        : "<h1>" + PETS[petKey].name + "</h1>";
+    // обучение — тихая серая ссылка справа от имени; на телефоне рядом ещё переход к достижениям,
+    // боковые блоки там уезжают во вторую колонку, которая листается вбок
+    var phone = !lay || lay === "1";
+    var header = '<header class="namehead"><div class="headtxt">' + title + '</div><div class="headr">' +
+      '<button type="button" class="tour-link" data-id="tourStart">обучение</button>' +
+      (phone ? '<button type="button" class="hop" data-id="toSide">Достижения →</button>' : "") + "</div></header>";
     var stage = '<section class="card" data-tour="stage">' +
       '<div class="when"><div class="date" data-id="date"></div><div class="clock"><span data-id="countdown"></span>' + (debug ? '<button type="button" data-id="pause">Пауза</button>' : "") + "</div></div>" +
       '<div class="stage"><img data-id="petimg" alt=""></div>' +
@@ -1730,7 +1736,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.1" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.2" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
