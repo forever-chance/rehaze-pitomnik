@@ -600,6 +600,7 @@
     ".namehead { flex-direction: row; align-items: flex-start; justify-content: space-between; gap: 10px; } .headtxt { min-width: 0; }",
     ".headr { flex: none; display: flex; align-items: center; gap: 12px; min-height: 22px; }",
     "button.tour-link { border: 0; background: none; padding: 2px 0; font: 400 12px/1.2 var(--body); color: #a3949a; cursor: pointer; }",
+    "button.tour-link:focus { outline: none; }",
     "button.tour-link:hover, button.tour-link:focus-visible { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }",
     ".launch .card { text-align: center; align-items: center; gap: 12px; } .launch h1 { margin: 0; }",
     ".launch img { width: 200px; height: 200px; object-fit: contain; } .launch p { margin: 0; max-width: 34em; }",
@@ -655,6 +656,8 @@
     ".choose b { font: 600 14px/1.3 var(--body); }",
     ".choose small { font-size: 12px; color: var(--muted); text-align: center; }",
     ".confirm { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }",
+    ".confirm p { margin: 0; } .confirm .petname { font: 600 16px/1.3 var(--display); }",
+    ".confirm .tour-text { align-self: stretch; text-align: left; font-size: 14px; line-height: 1.5; }",
     ".confirm img { width: 70%; aspect-ratio: 1; object-fit: contain; max-width: none; border: 0; }",
     ".col { display: flex; flex-direction: column; gap: 16px; }",
     ".card { background: #fffaf4; border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }",
@@ -753,19 +756,27 @@
     ".notes { font-size: 13px; color: var(--muted); margin: 10px 0 0; padding-left: 18px; }",
     ".msg { padding: 20px; text-align: center; color: var(--muted); }",
     ".saving { font-size: 12px; color: var(--muted); }",
-    ".intro-tour { background: #fffaf4; border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }",
-    ".intro-tour p, .tour-card p { margin: 0; } .intro-tour h2, .tour-card h2 { text-transform: none; letter-spacing: 0; line-height: 1.45; }",
-    ".tour-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }",
-    "button.tour-start { align-self: flex-start; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #f7efe5; }",
-    ".tour-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }",
-    ".tour-layer { position: fixed; inset: 0; z-index: 2147483100; overflow: hidden; font: 15px/1.5 var(--body); color: var(--ink); text-align: left; }",
-    ".tour-spot { position: absolute; border: 2px solid #d6ad67; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(43,30,37,.68); pointer-events: none; }",
-    ".tour-layer.no-spot { background: rgba(43,30,37,.68); } .tour-layer.no-spot .tour-spot { display: none; }",
-    ".tour-card { position: absolute; left: 50%; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); max-height: 54vh; max-height: min(54dvh, 460px); overflow: auto; overscroll-behavior: contain; background: #fffaf4; border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 9px; box-shadow: 0 8px 35px rgba(0,0,0,.28); }",
-    ".tour-card h2 { font-size: 14px; } .tour-card p { font-size: 14px; line-height: 1.45; }",
-    ".tour-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; } .tour-actions button { font-size: 13px; }",
-    ".tour-actions button[data-tour-next] { flex: 1; } .tour-actions button[data-tour-skip] { border: 0; background: transparent; color: var(--muted); padding: 5px 0; }",
-    "@media (max-height: 480px) { .tour-card { max-height: 65vh; padding: 10px; gap: 5px; } }"
+    ".intro-tour { background: #fffaf4; border: 1px solid var(--line); border-radius: 12px; padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.5; }",
+    ".intro-tour p, .tour-card p { margin: 0; }",
+    ".intro-tour p, .tour-copy p, .confirm .tour-text { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }",
+    ".tour-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 2px; }",
+    ".intro-tour h2, .tour-card h2 { font: 600 15px/1.35 var(--display); letter-spacing: 0; text-transform: none; color: var(--ink); }",
+    ".tour-count { flex: none; font: 400 12px/1.2 var(--body); color: #a3949a; font-variant-numeric: tabular-nums; white-space: nowrap; }",
+    ".confirm .tour-count { align-self: flex-end; margin-bottom: -6px; }",
+    "button.tour-skip { align-self: flex-start; border: 0; background: none; padding: 6px 0; font: 400 13px/1.2 var(--body); color: #a3949a; cursor: pointer; }",
+    "button.tour-skip:hover, button.tour-skip:focus-visible { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; outline: none; }",
+    ".intro-tour button.tour-skip { margin-top: 2px; } .confirm button.tour-skip { align-self: center; margin-top: -4px; }",
+    ".tour-layer { position: fixed; inset: 0; z-index: 2147483100; overflow: hidden; font: 14px/1.5 var(--body); color: var(--ink); text-align: left; }",
+    ".tour-spot { position: absolute; border: 1.5px solid rgba(214,173,103,.95); border-radius: 14px; box-shadow: 0 0 0 9999px rgba(43,30,37,.58); pointer-events: none; transition: left .22s ease, top .22s ease, width .22s ease, height .22s ease; }",
+    ".tour-layer.no-spot { background: rgba(43,30,37,.58); } .tour-layer.no-spot .tour-spot { display: none; }",
+    ".tour-card { position: absolute; left: 50%; transform: translateX(-50%); width: min(400px, calc(100% - 24px)); max-height: 56vh; max-height: min(56dvh, 480px); overflow: auto; overscroll-behavior: contain; background: #fffaf4; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 14px 40px rgba(30,18,24,.28); outline: none; transition: top .22s ease; }",
+    ".tour-copy { display: flex; flex-direction: column; gap: 8px; }",
+    ".tour-actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }",
+    ".tour-actions button { white-space: nowrap; } .tour-actions button.tour-skip { margin-right: auto; padding: 6px 0; }",
+    ".tour-actions button[data-tour-prev] { background: none; margin-left: auto; } .tour-actions button[data-tour-next] { min-width: 92px; }",
+    ".tour-card button:focus { outline: none; } .tour-card button:not(.tour-skip):focus-visible { outline: 2px solid rgba(168,121,42,.5); outline-offset: 2px; }",
+    "@media (max-height: 480px) { .tour-card { max-height: 70vh; padding: 10px 14px; gap: 6px; } .tour-actions { padding-top: 8px; } }",
+    "@media (prefers-reduced-motion: reduce) { .tour-spot, .tour-card { transition: none; } }"
   ].join("\n");
 
   function ensureFonts() {
@@ -945,9 +956,9 @@
     var cards = Object.keys(PETS).map(function (k) {
       return '<button type="button" data-choose="' + k + '"><img src="' + sprite(k, "normal") + '" alt=""><b>' + PETS[k].name + "</b><small>" + PET_BLURB[k] + "</small></button>";
     }).join("");
-    return '<div class="wrap panel lay-1"><header><h1>' + modeTitle(mode) + '</h1></header>' +
-      '<div class="intro-tour" data-id="welcomeTour"' + (skipped ? " hidden" : "") + '><span class="tour-count">1 из ' + (tourSteps(mode, Shared.on()).length + 2) + '</span><h2>Добро пожаловать в питомник тамагочи!</h2>' + tourParagraphs(TOUR_WELCOME) +
-      '<button type="button" class="tour-start" data-id="skipIntro">Пропустить обучение</button></div>' +
+    return '<div class="wrap panel lay-1" lang="ru"><header><h1>' + modeTitle(mode) + '</h1></header>' +
+      '<div class="intro-tour" data-id="welcomeTour"' + (skipped ? " hidden" : "") + '><div class="tour-top"><h2>Добро пожаловать в питомник тамагочи!</h2><span class="tour-count">1 из ' + (tourSteps(mode, Shared.on()).length + 2) + '</span></div>' + tourParagraphs(TOUR_WELCOME) +
+      '<button type="button" class="tour-skip" data-id="skipIntro">Пропустить обучение</button></div>' +
       '<div class="choose" data-id="choose">' + cards + "</div>" +
       '<div class="card confirm" data-id="confirm" hidden></div></div>';
   }
@@ -1100,12 +1111,12 @@
         grid.hidden = true; welcome.hidden = true;
         confirm.hidden = false;
         confirm.innerHTML = (self.skipIntro ? "" : '<span class="tour-count">2 из ' + (tourSteps(self.mode, Shared.on()).length + 2) + '</span>') +
-          '<img src="' + sprite(k, "normal") + '" alt=""><p><b>' + PETS[k].name + "</b></p><p>" + esc(TOUR_CHOICE) + "</p>" +
-          (self.mode === "days" ? (self.skipIntro ? "" : '<p>' + esc(TOUR_ALTS) + '</p>') + '<label class="altsfield">Твинки, если хотите, чтобы их сообщения тоже кормили этого зверя' +
+          '<img src="' + sprite(k, "normal") + '" alt=""><p class="petname">' + PETS[k].name + '</p><p class="tour-text">' + esc(TOUR_CHOICE) + "</p>" +
+          (self.mode === "days" ? (self.skipIntro ? "" : '<p class="tour-text">' + esc(TOUR_ALTS) + '</p>') + '<label class="altsfield">Твинки, если хотите, чтобы их сообщения тоже кормили этого зверя' +
             '<input type="text" inputmode="numeric" autocomplete="off" data-id="altsInput" placeholder="номера профилей через запятую" value="' + esc(((self.data && self.data.alts) || []).join(", ")) + '"></label>' +
             '<p class="hint">Номер профиля — цифры в адресе профиля после <code>id=</code>. Можно оставить пустым и добавить потом.</p>' : "") +
           '<div class="row"><button type="button" class="primary" data-id="take">Взять</button><button type="button" data-id="back">Назад</button></div>' +
-          (self.skipIntro ? "" : '<button type="button" class="tour-start" data-id="skipConfirm">Пропустить обучение</button>');
+          (self.skipIntro ? "" : '<button type="button" class="tour-skip" data-id="skipConfirm">Пропустить обучение</button>');
         self.$("back").addEventListener("click", function () { confirm.hidden = true; grid.hidden = false; welcome.hidden = !!self.skipIntro; });
         var skip = self.$("skipConfirm");
         if (skip) skip.addEventListener("click", function () { self.skipIntro = true; skip.hidden = true; var count = confirm.querySelector(".tour-count"); if (count) count.hidden = true; });
@@ -1173,14 +1184,17 @@
     this.tourPrevFocus = this.root.activeElement;
     this.box.inert = true;
     var layer = document.createElement("div");
-    layer.className = "tour-layer";
-    layer.innerHTML = '<div class="tour-spot" aria-hidden="true"></div><div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="pitomnik-tour-title"><span class="tour-count" data-tour-count></span><h2 id="pitomnik-tour-title"></h2><div data-tour-copy></div><div class="tour-actions"><button type="button" data-tour-prev>Назад</button><button type="button" class="primary" data-tour-next>Далее</button><button type="button" data-tour-skip>Пропустить обучение</button></div></div>';
+    layer.className = "tour-layer"; layer.lang = "ru";
+    layer.innerHTML = '<div class="tour-spot" aria-hidden="true"></div><div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="pitomnik-tour-title" tabindex="-1"><div class="tour-top"><h2 id="pitomnik-tour-title"></h2><span class="tour-count" data-tour-count></span></div><div class="tour-copy" data-tour-copy></div><div class="tour-actions"><button type="button" class="tour-skip" data-tour-skip>Пропустить обучение</button><button type="button" data-tour-prev>Назад</button><button type="button" class="primary" data-tour-next>Далее</button></div></div>';
     this.root.appendChild(layer); this.tourLayer = layer;
     layer.querySelector("[data-tour-prev]").addEventListener("click", function () { self.moveTour(-1); });
     layer.querySelector("[data-tour-next]").addEventListener("click", function () { self.moveTour(1); });
     layer.querySelector("[data-tour-skip]").addEventListener("click", function () { self.endTour(); });
     layer.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { e.preventDefault(); self.endTour(); return; }
+      var onBtn = e.target && e.target.tagName === "BUTTON";
+      if (e.key === "ArrowRight" || (e.key === "Enter" && !onBtn)) { e.preventDefault(); self.moveTour(1); return; }
+      if (e.key === "ArrowLeft") { e.preventDefault(); self.moveTour(-1); return; }
       if (e.key !== "Tab") return;
       var buttons = Array.prototype.filter.call(layer.querySelectorAll("button"), function (b) { return !b.disabled; });
       if (!buttons.length) return;
@@ -1226,12 +1240,16 @@
     layer.querySelector("h2").textContent = step.title;
     var copy = this.mode === "minutes" && step.debugText ? step.debugText : (this.tourRepeat && step.repeatText ? step.repeatText : step.text);
     layer.querySelector("[data-tour-copy]").innerHTML = tourParagraphs(copy);
-    layer.querySelector("[data-tour-prev]").disabled = this.tourIndex === 0;
+    var last = this.tourIndex === this.tourSteps.length - 1;
+    layer.querySelector("[data-tour-prev]").hidden = this.tourIndex === 0;
+    layer.querySelector("[data-tour-skip]").hidden = last;
     var next = layer.querySelector("[data-tour-next]");
-    next.textContent = this.tourIndex === this.tourSteps.length - 1 ? "Начать заботиться о зверике" : "Далее";
+    next.textContent = last ? "Начать заботиться о зверике" : "Далее";
     layer.querySelector(".tour-card").scrollTop = 0;
     this.placeTour(true);
-    try { next.focus({ preventScroll: true }); } catch (e) { next.focus(); }
+    // фокус на карточке, а не на «Далее»: без обводки у кнопки, Enter и стрелки листают шаги
+    var card = layer.querySelector(".tour-card"), keep = this.root.activeElement;
+    if (!keep || !card.contains(keep) || keep.hidden) { try { card.focus({ preventScroll: true }); } catch (e) { card.focus(); } }
   };
   Widget.prototype.placeTour = function (reveal) {
     if (!this.tourActive || !this.tourLayer) return;
@@ -1251,8 +1269,8 @@
       window.scrollBy(0, before.top - aim);
     }
     var b = targets.length ? bounds() : null;
-    var left = b ? Math.max(4, b.left - 5) : 0, right = b ? Math.min(vw - 4, b.right + 5) : 0;
-    var top = b ? Math.max(4, b.top - 5) : 0, bottom = b ? Math.min(vh - 4, b.bottom + 5) : 0;
+    var left = b ? Math.max(4, b.left - 6) : 0, right = b ? Math.min(vw - 4, b.right + 6) : 0;
+    var top = b ? Math.max(4, b.top - 6) : 0, bottom = b ? Math.min(vh - 4, b.bottom + 6) : 0;
     var visible = b && right > left && bottom > top;
     layer.classList.toggle("no-spot", !visible);
     if (visible) { spot.style.left = left + "px"; spot.style.top = top + "px"; spot.style.width = (right-left) + "px"; spot.style.height = (bottom-top) + "px"; }
@@ -1282,7 +1300,6 @@
     var stage = this.root.querySelector("[data-tour='stage']");
     if (this.lay === "1") { var cols = this.$("cols"); if (cols) cols.scrollLeft = 0; }
     if (stage) stage.scrollIntoView({ block: "nearest", inline: "nearest" });
-    var focus = this.$("tourStart"); if (focus) { try { focus.focus({ preventScroll: true }); } catch (e) { focus.focus(); } }
   };
 
   // Каты журнала и соседей: по умолчанию закрыты, выбор игрока запоминается вместе со зверем
@@ -1736,7 +1753,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.2" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.3" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
