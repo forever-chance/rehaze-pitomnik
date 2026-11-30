@@ -771,6 +771,8 @@
     ".tour-layer.no-spot { background: rgba(43,30,37,.58); } .tour-layer.no-spot .tour-spot { display: none; }",
     ".tour-card { position: absolute; left: 50%; transform: translateX(-50%); width: min(400px, calc(100% - 24px)); max-height: 56vh; max-height: min(56dvh, 480px); overflow: auto; overscroll-behavior: contain; background: #fffaf4; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 14px 40px rgba(30,18,24,.28); outline: none; transition: top .22s ease; }",
     ".tour-copy { display: flex; flex-direction: column; gap: 8px; }",
+    ".tour-tip { border-bottom: 1px dotted var(--muted); cursor: help; outline: none; } .tour-tip:focus-visible { background: #f4e9dc; border-radius: 3px; }",
+    ".tour-bubble { position: absolute; z-index: 2; max-width: min(240px, calc(100% - 16px)); padding: 7px 10px; border-radius: 8px; background: var(--ink); color: #fffaf4; font: 400 13px/1.4 var(--body); text-align: left; box-shadow: 0 6px 18px rgba(0,0,0,.22); pointer-events: none; }",
     ".tour-actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }",
     ".tour-actions button { white-space: nowrap; } .tour-actions button.tour-skip { margin-right: auto; padding: 6px 0; }",
     ".tour-actions button[data-tour-prev] { background: none; margin-left: auto; } .tour-actions button[data-tour-next] { min-width: 92px; }",
@@ -831,7 +833,7 @@
     "fallback": "[data-tour='stage']",
     "text": [
       "Каждая заполненная ячейка — один день, в течение которого зверик будет сыт. Всего его желудок вмещает запас еды на три дня, включая сегодняшний. Пополнять запас можно, не дожидаясь, пока зверик проголодается, но обратите внимание, что запас желудка у него конечный.",
-      "Звери не любят однообразное питание. После десяти мыслей подряд ваш подопечный откажется от следующей и потребует заявку или игровой пост. Любое из этих двух блюд обнулит счётчик мыслей."
+      "Звери не любят однообразное питание. После десяти [[мыслей|Это упрощение: годится любое сообщение во флудовом разделе.]] подряд ваш подопечный откажется от следующей и потребует заявку или игровой пост. Любое из этих двух блюд обнулит счётчик мыслей."
     ]
   },
   {
@@ -950,7 +952,12 @@
     ]
   }
 ];
-  function tourParagraphs(paragraphs) { return paragraphs.map(function (p) { return "<p>" + esc(p) + "</p>"; }).join(""); }
+  // [[слово|подсказка]] в тексте обучения — слово с всплывающей подсказкой
+  function tourParagraphs(paragraphs) {
+    return paragraphs.map(function (p) {
+      return "<p>" + esc(p).replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, '<span class="tour-tip" tabindex="0" data-tip="$2">$1</span>') + "</p>";
+    }).join("");
+  }
   function tourSteps(mode, shared) { return TOUR_STEPS.filter(function (s) { return (!s.onlyDays || mode === "days") && (!s.shared || shared); }); }
   function chooserTemplate(mode, skipped) {
     var cards = Object.keys(PETS).map(function (k) {
@@ -1187,6 +1194,27 @@
     layer.className = "tour-layer"; layer.lang = "ru";
     layer.innerHTML = '<div class="tour-spot" aria-hidden="true"></div><div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="pitomnik-tour-title" tabindex="-1"><div class="tour-top"><h2 id="pitomnik-tour-title"></h2><span class="tour-count" data-tour-count></span></div><div class="tour-copy" data-tour-copy></div><div class="tour-actions"><button type="button" class="tour-skip" data-tour-skip>Пропустить обучение</button><button type="button" data-tour-prev>Назад</button><button type="button" class="primary" data-tour-next>Далее</button></div></div>';
     this.root.appendChild(layer); this.tourLayer = layer;
+    var bubble = document.createElement("div");
+    bubble.className = "tour-bubble"; bubble.setAttribute("role", "tooltip"); bubble.hidden = true;
+    layer.appendChild(bubble);
+    function showTip(el) {
+      bubble.textContent = el.getAttribute("data-tip"); bubble.hidden = false; bubble.tipFor = el;
+      var r = el.getBoundingClientRect(), bw = bubble.offsetWidth, bh = bubble.offsetHeight, vw = window.innerWidth;
+      var x = Math.max(8, Math.min(vw - bw - 8, r.left + r.width / 2 - bw / 2));
+      var y = r.top - bh - 6 >= 8 ? r.top - bh - 6 : r.bottom + 6;
+      bubble.style.left = x + "px"; bubble.style.top = y + "px";
+    }
+    function hideTip() { bubble.hidden = true; bubble.tipFor = null; }
+    this.tourHideTip = hideTip;
+    layer.addEventListener("mouseover", function (e) { var el = e.target.closest && e.target.closest(".tour-tip"); if (el) showTip(el); });
+    layer.addEventListener("mouseout", function (e) { var el = e.target.closest && e.target.closest(".tour-tip"); if (el && !el.contains(e.relatedTarget)) hideTip(); });
+    layer.addEventListener("focusin", function (e) { if (e.target.classList && e.target.classList.contains("tour-tip")) showTip(e.target); });
+    layer.addEventListener("focusout", function (e) { if (e.target.classList && e.target.classList.contains("tour-tip")) hideTip(); });
+    layer.addEventListener("click", function (e) {
+      var el = e.target.closest && e.target.closest(".tour-tip");
+      if (el) { if (bubble.tipFor === el && !bubble.hidden) hideTip(); else showTip(el); } else hideTip();
+    });
+    layer.querySelector(".tour-card").addEventListener("scroll", hideTip);
     layer.querySelector("[data-tour-prev]").addEventListener("click", function () { self.moveTour(-1); });
     layer.querySelector("[data-tour-next]").addEventListener("click", function () { self.moveTour(1); });
     layer.querySelector("[data-tour-skip]").addEventListener("click", function () { self.endTour(); });
@@ -1239,6 +1267,7 @@
     layer.querySelector("[data-tour-count]").textContent = (this.tourIndex + 1 + offset) + " из " + (this.tourSteps.length + offset);
     layer.querySelector("h2").textContent = step.title;
     var copy = this.mode === "minutes" && step.debugText ? step.debugText : (this.tourRepeat && step.repeatText ? step.repeatText : step.text);
+    if (this.tourHideTip) this.tourHideTip();
     layer.querySelector("[data-tour-copy]").innerHTML = tourParagraphs(copy);
     var last = this.tourIndex === this.tourSteps.length - 1;
     layer.querySelector("[data-tour-prev]").hidden = this.tourIndex === 0;
@@ -1753,7 +1782,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.4" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.0.5" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
