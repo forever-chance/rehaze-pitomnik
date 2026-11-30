@@ -638,7 +638,7 @@
     "button.tour-link:focus { outline: none; }",
     "button.tour-link:hover, button.tour-link:focus-visible { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }",
     ".launch .card { text-align: center; align-items: center; gap: 12px; } .launch h1 { margin: 0; }",
-    ":host > div { position: relative; }",
+    ".pitbox { position: relative; }",
     ".launch-veil { position: absolute; inset: 0; z-index: 5; display: flex; justify-content: center; align-items: flex-start; padding: 24px 12px; background: rgba(243,235,225,.7); }",
     ".launch-veil > .launch { position: sticky; top: 16px; width: min(400px, 100%); }",
     ".launch-veil .card { box-shadow: 0 12px 36px rgba(43,30,37,.18); }",
@@ -1111,6 +1111,7 @@
     style.textContent = CSS;
     this.root.appendChild(style);
     var box = document.createElement("div");
+    box.className = "pitbox";
     this.root.appendChild(box);
     this.box = box;
     if (window.UserID === 1) { box.innerHTML = '<div class="wrap panel"><p class="msg">Войди на форум, чтобы завести зверя.</p></div>'; return; }
@@ -1868,7 +1869,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.1.2" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.1.3" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
