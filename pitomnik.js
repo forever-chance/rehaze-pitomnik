@@ -643,6 +643,7 @@
     ".launch-veil > .launch { position: sticky; top: 16px; width: min(400px, 100%); }",
     ".launch-veil .card { box-shadow: 0 12px 36px rgba(43,30,37,.18); }",
     ".launch img { width: 200px; height: 200px; object-fit: contain; } .launch p { margin: 0; max-width: 34em; }",
+    ".launch .altsfield { max-width: 300px; text-align: left; }",
     ".launch .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }",
     ".cuthead { display: list-item; list-style: disclosure-closed inside; cursor: pointer; font: 500 13px/1.3 var(--display); letter-spacing: .02em; text-transform: uppercase; color: var(--pine); outline: none; }",
     ".cuthead[aria-expanded='true'] { list-style-type: disclosure-open; }",
@@ -1011,11 +1012,19 @@
       '<div class="card confirm" data-id="confirm" hidden></div></div>';
   }
   // lay: 1 — одна колонка (телефон), 2 — две, 3 — три колонки на широком посте
-  function template(mode, petKey, lay) {
+  // Кличка: «Йольский кот Сеня». Даётся при заселении, хранится в состоянии зверя (s.nick).
+  var NICK_MAX = 24;
+  function cleanNick(v) { return String(v || "").replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, NICK_MAX); }
+  function petTitle(pet, nick) { return PETS[pet].name + (nick ? " " + nick : ""); }
+  function nickField(val) {
+    return '<label class="altsfield">Кличка, если хотите дать зверю имя' +
+      '<input type="text" autocomplete="off" maxlength="' + NICK_MAX + '" data-id="nickInput" placeholder="например, Сеня" value="' + esc(val || "") + '"></label>';
+  }
+  function template(mode, petKey, lay, nick) {
     var debug = mode === "minutes";
     var title = debug
-        ? "<h1>" + modeTitle(mode) + '</h1><p class="sub">' + PETS[petKey].name + ". Одна минута здесь равна одному дню, весь цикл проходит за 31 минуту.</p>"
-        : "<h1>" + PETS[petKey].name + "</h1>";
+        ? "<h1>" + modeTitle(mode) + '</h1><p class="sub">' + esc(petTitle(petKey, nick)) + ". Одна минута здесь равна одному дню, весь цикл проходит за 31 минуту.</p>"
+        : "<h1>" + esc(petTitle(petKey, nick)) + "</h1>";
     // обучение — тихая серая ссылка справа от имени; на телефоне рядом ещё переход к достижениям,
     // боковые блоки там уезжают во вторую колонку, которая листается вбок
     var phone = !lay || lay === "1";
@@ -1142,7 +1151,7 @@
     while (snap.day < lastTest) nextDay(snap, true);
     snap.achNew = []; d.s = snap;
     this.lay = this.layoutFor(this.host.getBoundingClientRect().width);
-    this.box.innerHTML = template(this.mode, d.pet, this.lay);
+    this.box.innerHTML = template(this.mode, d.pet, this.lay, this.launchOrig.nick);
     try { this.achSig = null; this.bindCuts(); this.renderAlts(); this.buildGallery(); this.render(); } catch (e) {}
     var game = this.box.firstElementChild;
     if (game) { game.inert = true; game.setAttribute("aria-hidden", "true"); }
@@ -1151,14 +1160,15 @@
     var veil = document.createElement("div");
     veil.className = "launch-veil";
     veil.innerHTML = '<div class="wrap panel lay-1 launch" lang="ru" role="dialog" aria-modal="true" aria-labelledby="pitomnik-launch-title"><section class="card">' +
-      '<h1 id="pitomnik-launch-title">Игра началась</h1><img src="' + sprite(d.pet, "normal") + '" alt="' + esc(P.name) + '">' +
+      '<h1 id="pitomnik-launch-title">Игра началась</h1><img src="' + sprite(d.pet, "normal") + '" alt="' + esc(petTitle(d.pet, this.launchOrig.nick)) + '">' +
       "<p>Это официальный старт игры, поэтому с сегодняшнего дня ваш прогресс обнуляется: дни, шкалы, журнал и достижения начинаются заново.</p>" +
-      "<p><b>Оставить того же питомца или хотите сменить?</b></p>" +
+      "<p><b>Оставить того же питомца или хотите сменить?</b></p>" + nickField(this.launchOrig.nick) +
       '<div class="row"><button type="button" class="primary" data-id="keepPet">Оставить: ' + esc(P.name) + '</button>' +
       '<button type="button" data-id="changePet">Сменить зверя</button></div></section></div>';
     this.box.appendChild(veil);
     this.$("keepPet").addEventListener("click", function () {
-      d.s = newPet(d.pet, self.mode); d.launched = true;
+      var ni = self.$("nickInput");
+      d.s = newPet(d.pet, self.mode); d.s.nick = cleanNick(ni && ni.value); d.launched = true;
       self.launchShown = false; self.launchOrig = null; self.queueSave(); self.startGame();
     });
     this.$("changePet").addEventListener("click", function () {
@@ -1182,6 +1192,7 @@
         confirm.hidden = false;
         confirm.innerHTML = (self.skipIntro ? "" : '<span class="tour-count">2 из ' + (tourSteps(self.mode, Shared.on()).length + 2) + '</span>') +
           '<img src="' + sprite(k, "normal") + '" alt=""><p class="petname">' + PETS[k].name + '</p><p class="tour-text">' + esc(TOUR_CHOICE) + "</p>" +
+          nickField("") +
           (self.mode === "days" ? (self.skipIntro ? "" : '<p class="tour-text">' + esc(TOUR_ALTS) + '</p>') + '<label class="altsfield">Твинки, если хотите, чтобы их сообщения тоже кормили этого зверя' +
             '<input type="text" inputmode="numeric" autocomplete="off" data-id="altsInput" placeholder="номера профилей через запятую" value="' + esc(((self.data && self.data.alts) || []).join(", ")) + '"></label>' +
             '<p class="hint">Номер профиля — цифры в адресе профиля после <code>id=</code>. Можно оставить пустым и добавить потом.</p>' : "") +
@@ -1191,9 +1202,10 @@
         var skip = self.$("skipConfirm");
         if (skip) skip.addEventListener("click", function () { self.skipIntro = true; skip.hidden = true; var count = confirm.querySelector(".tour-count"); if (count) count.hidden = true; });
         self.$("take").addEventListener("click", function () {
-          var ai = self.$("altsInput");
-          var old = self.data || {};
-          self.data = { v: 2, pet: k, s: newPet(k, self.mode), key: old.key || randomKey(), alts: ai ? parseAlts(ai.value) : (old.alts || []), launched: true,
+          var ai = self.$("altsInput"), ni = self.$("nickInput");
+          var old = self.data || {}, ns = newPet(k, self.mode);
+          ns.nick = cleanNick(ni && ni.value);
+          self.data = { v: 2, pet: k, s: ns, key: old.key || randomKey(), alts: ai ? parseAlts(ai.value) : (old.alts || []), launched: true,
             ui: Object.assign({}, old.ui || {}, { tourDone: !!self.skipIntro, tourStep: 0, tourFirst: !self.skipIntro }) };
           self.queueSave();
           self.startGame();
@@ -1220,7 +1232,7 @@
     var self = this;
     var text = this.$("text"), kept = text ? text.value : "";
     this.lay = this.layoutFor(this.host.getBoundingClientRect().width);
-    this.box.innerHTML = template(this.mode, this.data.pet, this.lay);
+    this.box.innerHTML = template(this.mode, this.data.pet, this.lay, this.data.s.nick);
     this.$("tourStart").addEventListener("click", function () { self.startTour(true); });
     this.achSig = null;
     if (kept) this.$("text").value = kept;
@@ -1498,7 +1510,7 @@
       var v = view(st, clock.slot(st)), away = !!st.runaway;
       var fed = away ? 0 : Math.max(0, Math.min(3, st.fedUntil - st.day + 1));
       var attn = away ? 0 : Math.max(0, Math.min(2, st.attnUntil - st.day + 1));
-      return { id: String(p.user_id), name: String(p.name || "Игрок " + p.user_id), pet: p.pet, key: v.key, text: away ? "В бегах с " + dateOf(st, st.runaway.day) : v.text, fed: fed, attn: attn };
+      return { id: String(p.user_id), name: String(p.name || "Игрок " + p.user_id), pet: p.pet, nick: cleanNick(st.nick), key: v.key, text: away ? "В бегах с " + dateOf(st, st.runaway.day) : v.text, fed: fed, attn: attn };
     }).sort(function (a, b) { return a.name.localeCompare(b.name, "ru"); });
     var sig = JSON.stringify(rows) + (this.othersAll ? "+all" : "");
     if (sig === this.othersSig) return;
@@ -1510,7 +1522,7 @@
     var cnt = this.$("othersCount"); if (cnt) cnt.textContent = total ? "(" + total + ")" : "";
     box.innerHTML = '<div class="othersbox' + (canDrag ? " drag" : "") + '"' + (canDrag ? ' title="Потяни за нижний правый уголок, чтобы показать больше или меньше"' : "") + '><ol class="others">' + shown.map(function (r) {
       return '<li tabindex="0"><img data-art data-fb="' + sprite(r.pet, "petted") + '" src="' + art(r.pet, r.key, "petted") + '" alt="' + esc(PETS[r.pet].name) + '" loading="lazy"' + (r.key === "runaway" ? ' class="scene"' : "") + ">" +
-        '<a href="/profile.php?id=' + encodeURIComponent(r.id) + '" target="_top">' + esc(r.name) + '</a><span class="pet">' + esc(PETS[r.pet].name) + "</span><small>" + esc(r.text) + "</small>" +
+        '<a href="/profile.php?id=' + encodeURIComponent(r.id) + '" target="_top">' + esc(r.name) + '</a><span class="pet">' + esc(petTitle(r.pet, r.nick)) + "</span><small>" + esc(r.text) + "</small>" +
         '<div class="bars" title="Сытость и внимание">' + meter(r.fed, 3, "food") + meter(r.attn, 2, "attn") + "</div></li>";
     }).join("") + "</ol></div>" +
       (canDrag ? '<p class="dragnote">тяни за уголок ↗</p>' : "") +
@@ -1795,7 +1807,7 @@
     var img = this.$("petimg"), want = this.preview ? sprite(s.pet, key) : art(s.pet, key, v.fb);
     if (img.getAttribute("src") !== want) img.setAttribute("src", want);
     img.className = key === "runaway" ? "scene" : "";
-    img.alt = P.name + ": " + (this.preview ? (LABELS[key] || P.short[key]) : v.text);
+    img.alt = petTitle(s.pet, s.nick) + ": " + (this.preview ? (LABELS[key] || P.short[key]) : v.text);
     this.$("caption").textContent = v.text;
     var sub = this.$("subcap"), note = this.preview ? "" : (v.note || thinNote(s));
     sub.hidden = !note; if (sub.textContent !== note) sub.textContent = note;
@@ -1869,7 +1881,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.1.4" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.2.0" };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
   else scan(document);
 })();
