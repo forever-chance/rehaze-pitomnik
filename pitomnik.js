@@ -187,8 +187,23 @@
       if (!this.on() || !data || !data.key) return Promise.resolve(false);
       var st = {};
       Object.keys(data.s).forEach(function (k) { if (k !== "eaten" && k !== "log") st[k] = data.s[k]; });
+      st.sitters = data.sitters || [];
       // Токен форума сюда не попадает никогда: только ID, ник, зверь, секретный ключ виджета и состояние
       var body = JSON.stringify({ action: "push", mode: mode, user_id: String(window.UserID), name: userName(), pet: data.pet, key: data.key, state: JSON.stringify(st) });
+      return net(this.url(), { method: "POST", body: body, headers: { "Content-Type": "text/plain;charset=utf-8" } })
+        .then(function (r) { return r.json(); }).then(function (j) { return !!(j && j.ok); }).catch(function () { return false; });
+    },
+    // Петситтер относит зверю хозяина еду, игру или поглаживание. Таблица проверяет ключ ситтера
+    // и то, что хозяин его назначил, и держит принесённое в очереди, пока хозяин не зайдёт.
+    deliver: function (mode, data, owner, kind, itemKey) {
+      if (!this.on() || !data || !data.key) return Promise.resolve({ ok: false, error: "no shared" });
+      var body = JSON.stringify({ action: "deliver", mode: mode, sitter_id: String(window.UserID), name: userName(), key: data.key, owner_id: String(owner), kind: kind, item: itemKey });
+      return net(this.url(), { method: "POST", body: body, headers: { "Content-Type": "text/plain;charset=utf-8" } })
+        .then(function (r) { return r.json(); }).catch(function () { return { ok: false, error: "network" }; });
+    },
+    ack: function (mode, data, ids) {
+      if (!this.on() || !data || !data.key || !ids.length) return Promise.resolve(false);
+      var body = JSON.stringify({ action: "ack", mode: mode, user_id: String(window.UserID), key: data.key, ids: ids });
       return net(this.url(), { method: "POST", body: body, headers: { "Content-Type": "text/plain;charset=utf-8" } })
         .then(function (r) { return r.json(); }).then(function (j) { return !!(j && j.ok); }).catch(function () { return false; });
     },
@@ -446,6 +461,35 @@
     return say(s, "Поглажен. Внимания хватит по " + dateOf(s, s.attnUntil) + ".", "good");
   }
 
+  /* ---------- Петситтеры: принесённое пока хозяина не было ---------- */
+  // it = { id, sitter_id, sitter_name, day (индекс суток по МСК), kind, item }
+  function sitterDo(s, it) {
+    var n = (s.log || []).length, r;
+    if (it.kind === "scratch") r = { ok: true, text: scratch(s).text };
+    else if ((s.eaten || []).indexOf(it.item) !== -1) return { ok: false, text: "Это уже было." };
+    else r = apply(s, it.kind, false, it.item);
+    var who = "Петситтер " + (it.sitter_name || "профиль " + it.sitter_id) + ": ";
+    for (var i = n; i < (s.log || []).length; i++) s.log[i].text = who + s.log[i].text.charAt(0).toLowerCase() + s.log[i].text.slice(1);
+    return r;
+  }
+  // Дотянуть зверя до дня target, по дороге отдавая принесённое в тот день, когда его принесли.
+  // Возвращает id отданного, чтобы хозяин мог убрать их из очереди.
+  function replay(s, items, target, quiet) {
+    var done = s.delDone || (s.delDone = []), used = [], guard = 0;
+    var todo = (items || []).filter(function (it) { return it && it.id && done.indexOf(it.id) === -1; })
+      .sort(function (a, b) { return a.day - b.day || String(a.at).localeCompare(String(b.at)); });
+    var give = function () {
+      while (todo.length && todo[0].day - s.adoptDay + 1 <= s.day) {
+        var it = todo.shift();
+        sitterDo(s, it); done.push(it.id); used.push(it.id);
+      }
+    };
+    give();
+    while (s.day < target && guard++ < LAST_DAY) { nextDay(s, quiet); give(); }
+    if (done.length > 80) done.splice(0, done.length - 80);
+    return used;
+  }
+
   function receive(s, raw) {
     var text = raw.trim().replace(/\s+/g, " ");
     if (!text) return { text: "Вставь текст с меткой.", tone: "warn" };
@@ -698,7 +742,13 @@
     ".othersbox.drag .others { margin-top: 0; }",
     ".altsfield { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; font-size: 13px; color: var(--ink); }",
     ".confirm .hint { margin: 0; font-size: 12px; color: var(--muted); text-align: left; align-self: stretch; }",
-    ".altsline { color: var(--muted); }",
+    ".altsline { color: var(--muted); } .altsline .hint { display: block; margin-top: 4px; }",
+    ".ward { display: grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); } .ward:first-child { border-top: 0; }",
+    ".ward img { width: 64px; height: 64px; object-fit: contain; border-radius: 10px; background: #f6ede2; } .ward img.scene { object-fit: cover; }",
+    ".wbody { display: flex; flex-direction: column; gap: 3px; min-width: 0; } .wbody b { font: 600 14px/1.3 var(--display); }",
+    ".wstat { font-size: 13px; color: var(--good); } .wstat.bad { color: var(--bad); }",
+    ".wbody a { color: var(--attn); } .ward .result { margin: 2px 0 0; }",
+    ".wrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; } .wrow input { flex: 1 1 160px; min-width: 0; }",
     "button.linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--attn); text-decoration: underline; cursor: pointer; }",
     ".dragnote { margin: 1px 0 0; text-align: right; font-size: 10px; line-height: 1.2; color: var(--muted); opacity: .8; }",
     ".log li { background: rgba(255, 255, 255, .45); color: var(--muted); filter: saturate(.45); transition: filter .2s, background .2s, color .2s; }",
@@ -965,11 +1015,12 @@
   },
   {
     "id": "alts",
-    "title": "Твинки",
+    "title": "Твинки и петситтеры",
     "sel": "[data-id='altsLine']",
     "onlyDays": true,
     "text": [
-      "Здесь можно в любой момент изменить список персонажей, чьи сообщения принимает ваш зверик. Сюда же можно вписать игрока-помощника, если у вас лоу: ссылки на его сообщения тоже подойдут."
+      "Здесь можно в любой момент изменить список персонажей, чьи сообщения принимает ваш зверик. Сюда же можно вписать игрока-помощника, если у вас лоу: ссылки на его сообщения тоже подойдут.",
+      "Строкой ниже назначаются петситтеры: другие игроки со своими зверями. Пока вас нет, они смогут сами приносить вашему зверику свежие сообщения и гладить его раз в день, а когда вы вернётесь, всё принесённое засчитается в те дни, когда его принесли."
     ]
   },
   {
@@ -1091,11 +1142,12 @@
       "<p>Если два дня подряд зверику не хватало внимания, на третий он сбегает и приманивается обратно только на самое вкусное — пост.</p></details></div>" +
       "</div>" +
       '<div class="common"><p>Вставляем только свои сообщения.</p>' +
-      (debug ? "" : '<p class="altsline" data-id="altsLine"></p>') +
+      (debug ? "" : '<p class="altsline" data-id="altsLine"></p><p class="altsline" data-id="sittersLine"></p>') +
       "<p>31 декабря ваш питомец нарядится и в знак благодарности принесет вам гостинец, а его изображение увековечится у вас в иконках.</p>" +
       (debug ? '<p class="legend">Отладка: метки в любом регистре, где угодно в тексте. <code>OLD</code> делает еду несвежей, а игру просроченной.</p>' : "") +
       '<span class="saving" data-id="saving"></span></div>' +
       "</form></section>";
+    if (!debug) recv += '<section class="card" data-id="wardsCard" hidden><h2>Подопечные</h2><p class="legend">Звери, хозяева которых назначили вас петситтером. Приносите им свои свежие сообщения или сообщения хозяина и гладьте раз в день: хозяин получит всё, когда зайдёт.</p><div data-id="wards"></div></section>';
     var ctl = (debug ? '<section class="card"><h2>Отладка</h2><div class="row">' +
         '<button type="button" data-id="skip">Пропустить день</button><button type="button" data-id="auto">Идеальный уход до 31-го</button>' +
         '<button type="button" class="danger" data-id="reset">Начать заново с тем же зверем</button></div></section>' : "");
@@ -1146,6 +1198,10 @@
     box.innerHTML = '<div class="wrap panel"><p class="msg">Питомник просыпается…</p></div>';
     var self = this;
     Store.load(mode).then(function (d) {
+      // Сначала узнаём, что принесли петситтеры, чтобы пропущенные дни пересчитались вместе с этим
+      if (!(d && d.key && mode === "days" && Shared.on())) return d;
+      return Shared.list(mode).then(function (pets) { self.takeList(pets); return d; });
+    }).then(function (d) {
       if (d && d.v === 2 && PETS[d.pet] && d.s) {
         self.data = d;
         if (!d.s.cal) d.s.cal = mode === "days" ? "real" : "dec";
@@ -1258,6 +1314,9 @@
     this.bindCuts();
     this.renderAlts();
     if (this.data.alts && this.data.alts.length) loadAltNames(this.data.alts).then(function () { self.renderAlts(); });
+    this.renderSitters();
+    if (this.data.sitters && this.data.sitters.length) loadAltNames(this.data.sitters).then(function () { self.renderSitters(); });
+    this.wardsSig = null; this.renderWards();
     this.watchResize();
     this.bind();
     this.tick();
@@ -1507,6 +1566,100 @@
       });
     });
   };
+  // Петситтеры зверя: кто может приносить ему еду и внимание, пока хозяина нет
+  Widget.prototype.renderSitters = function () {
+    var line = this.$("sittersLine"), self = this;
+    if (!line) return;
+    if (!Shared.on()) { line.hidden = true; return; }
+    var ids = this.data.sitters || [];
+    line.innerHTML = "Петситтеры, которые присмотрят за зверем без вас: " + (ids.length ? ids.map(function (id) { return esc(altLabel(id)); }).join(", ") : "не назначены") +
+      ' · <button type="button" class="linkish" data-id="sittersEdit">' + (ids.length ? "изменить" : "назначить") + "</button>";
+    this.$("sittersEdit").addEventListener("click", function () {
+      line.innerHTML = '<input type="text" inputmode="numeric" autocomplete="off" data-id="sittersInput" placeholder="номера профилей через запятую" value="' + esc(ids.join(", ")) + '">' +
+        '<span class="hint">Номер профиля — цифры в адресе профиля после <code>id=</code>. У петситтера должен быть свой зверь в питомнике.</span>' +
+        '<span class="row" style="margin-top:6px"><button type="button" class="attn" data-id="sittersSave">Сохранить</button><button type="button" data-id="sittersCancel">Отмена</button></span>';
+      self.$("sittersInput").focus();
+      self.$("sittersCancel").addEventListener("click", function () { self.renderSitters(); });
+      self.$("sittersSave").addEventListener("click", function () {
+        var me = String(window.UserID);
+        self.data.sitters = parseAlts(self.$("sittersInput").value).filter(function (id) { return id !== me; }).slice(0, 5);
+        self.queueSave();
+        loadAltNames(self.data.sitters).then(function () { self.renderSitters(); });
+      });
+    });
+  };
+  // Подопечные: звери других игроков, которым я петситтер
+  Widget.prototype.wardState = function (p) {
+    var st = JSON.parse(JSON.stringify(p.state));
+    st.log = []; st.eaten = [];
+    if (!st.cal) st.cal = "real";
+    replay(st, p.pending || [], this.clock.day(st), true);
+    return st;
+  };
+  Widget.prototype.renderWards = function () {
+    var card = this.$("wardsCard"), box = this.$("wards"), self = this;
+    if (!card || !box || this.mode !== "days") return;
+    var wards = this.wards || [];
+    card.hidden = !wards.length;
+    if (!wards.length) return;
+    var sig = JSON.stringify(wards.map(function (p) { return [p.user_id, p.updated, (p.pending || []).length]; })) + this.clock.day(this.data.s);
+    if (sig === this.wardsSig) return;
+    this.wardsSig = sig;
+    var keep = {};
+    box.querySelectorAll("input[data-ward]").forEach(function (i) { keep[i.dataset.ward] = i.value; });
+    box.innerHTML = wards.map(function (p) {
+      var st = self.wardState(p), v = view(st, self.clock.slot(st)), d = st.day;
+      var food = st.runaway ? "в бегах" : st.fedUntil >= d ? "сыт по " + dateOf(st, st.fedUntil) : "голоден " + (d - st.fedUntil) + "-й день из 2";
+      var attn = st.runaway ? "" : st.attnUntil >= d ? "внимания хватит по " + dateOf(st, st.attnUntil) : "скучает " + (d - st.attnUntil) + "-й день из 2";
+      var bad = st.runaway || st.fedUntil < d || st.attnUntil < d;
+      var oid = String(p.user_id);
+      return '<div class="ward" data-owner="' + esc(oid) + '"><img data-art data-fb="' + sprite(p.pet, "normal") + '" src="' + art(p.pet, v.key, "normal") + '" alt=""' + (v.key === "runaway" ? ' class="scene"' : "") + ">" +
+        '<div class="wbody"><b>' + esc(petTitle(p.pet, cleanNick(st.nick))) + '</b><span class="legend">хозяин: <a href="/profile.php?id=' + encodeURIComponent(oid) + '" target="_top">' + esc(String(p.name || "профиль " + oid)) + "</a></span>" +
+        '<span class="wstat' + (bad ? " bad" : "") + '">' + esc(st.runaway ? "В бегах. Приманить можно свежим игровым постом." : cap(food) + (attn ? ", " + attn : "") + ".") + (st.sick ? " Несварение: только мысли" + sickNeeds(st.sick) + "." : "") + "</span>" +
+        '<div class="wrow"><input type="text" inputmode="url" autocomplete="off" data-ward="' + esc(oid) + '" placeholder="Ссылка на сообщение" value="' + esc(keep[oid] || "") + '">' +
+        '<button type="button" class="primary" data-wsend="' + esc(oid) + '">Отнести</button><button type="button" class="attn" data-wpet="' + esc(oid) + '">Погладить</button></div>' +
+        '<p class="result" data-wres="' + esc(oid) + '" role="status"></p></div></div>';
+    }).join("");
+    watchArt(box);
+    box.querySelectorAll("[data-wsend]").forEach(function (b) { b.addEventListener("click", function () { self.wardSend(b.dataset.wsend, false); }); });
+    box.querySelectorAll("[data-wpet]").forEach(function (b) { b.addEventListener("click", function () { self.wardSend(b.dataset.wpet, true); }); });
+    box.querySelectorAll("input[data-ward]").forEach(function (i) { i.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); self.wardSend(i.dataset.ward, false); } }); });
+  };
+  Widget.prototype.wardSend = function (oid, petting) {
+    var self = this, p = (this.wards || []).filter(function (w) { return String(w.user_id) === oid; })[0];
+    var res = this.root.querySelector('[data-wres="' + oid + '"]'), input = this.root.querySelector('input[data-ward="' + oid + '"]');
+    var say2 = function (text, tone) { if (res) { res.textContent = text; res.className = "result " + (tone || ""); } };
+    if (!p || this.wardBusy) return;
+    var st = this.wardState(p), sim = JSON.parse(JSON.stringify(st));
+    var send = function (kind, item, okText) {
+      self.wardBusy = true; say2("Несу…", "");
+      Shared.deliver(self.mode, self.data, oid, kind, item).then(function (j) {
+        self.wardBusy = false;
+        if (!j || !j.ok) {
+          var why = { "not sitter": "Хозяин не назначил вас петситтером.", "duplicate": "Это уже приносили.", "scratched": "Сегодня зверя уже гладили.", "key mismatch": "Таблица не узнала ваш ключ: откройте своего зверя и попробуйте снова.", "no sitter row": "Сначала откройте своего зверя: таблица ещё не знает ваш ключ." }[j && j.error] || "Не получилось, попробуйте ещё раз.";
+          say2(why, "warn"); return;
+        }
+        p.pending = (p.pending || []).concat([j.item]);
+        if (input && !petting) input.value = "";
+        self.wardsSig = null; self.renderWards(); say2Later(okText);
+      });
+    };
+    var say2Later = function (text) { var r = self.root.querySelector('[data-wres="' + oid + '"]'); if (r) { r.textContent = text; r.className = "result good"; } };
+    if (petting) {
+      if (sim.runaway) return say2("Гладить некого: зверь в бегах.", "warn");
+      if (sim.sulkDay === sim.day) return say2("Зверь обижен до полуночи.", "warn");
+      if (sim.attnUntil >= sim.day && !(sim.sick && !sim.sick.scratch)) return say2("На сегодня внимания ему хватает.", "warn");
+      return send("scratch", "", "Погладили. Хозяин увидит это в журнале.");
+    }
+    var raw = input ? input.value : "";
+    checkLink(raw, [oid]).then(function (c) {
+      if (c.error) return say2(c.error, "warn");
+      if (c.stale) return say2("Петситтер приносит только свежее: " + c.label.toLowerCase(), "warn");
+      var r = apply(sim, c.type, false, c.key);
+      if (!r.ok) return say2(r.text, "warn");
+      send(c.type, c.key, "Отнесено: " + c.label.charAt(0).toLowerCase() + c.label.slice(1) + " " + r.text);
+    });
+  };
   Widget.prototype.queuePush = function () {
     var self = this;
     clearTimeout(this.pushTimer);
@@ -1514,7 +1667,19 @@
   };
   Widget.prototype.loadOthers = function () {
     var self = this;
-    Shared.list(this.mode).then(function (pets) { self.others = pets; self.othersSig = null; self.renderOthers(); });
+    if (this.listFresh && Date.now() - this.listFresh < 30000) { this.renderOthers(); this.renderWards(); return; }
+    Shared.list(this.mode).then(function (pets) { self.takeList(pets); self.renderOthers(); self.renderWards(); });
+  };
+  // Общий список: соседи, свои принесённые петситтером вещи и звери, за которыми я присматриваю
+  Widget.prototype.takeList = function (pets) {
+    var me = String(window.UserID);
+    this.others = pets; this.othersSig = null; this.wardsSig = null; this.listFresh = pets ? Date.now() : 0;
+    if (!pets) return;
+    var mine = pets.filter(function (p) { return String(p.user_id) === me; })[0];
+    this.myPending = (mine && mine.pending) || [];
+    this.wards = pets.filter(function (p) {
+      return String(p.user_id) !== me && PETS[p.pet] && p.state && typeof p.state === "object" && (p.state.sitters || []).map(String).indexOf(me) !== -1;
+    });
   };
   Widget.prototype.renderOthers = function () {
     var box = this.$("others");
@@ -1525,8 +1690,7 @@
       var st = JSON.parse(JSON.stringify(p.state));
       st.log = []; st.eaten = [];
       if (!st.cal) st.cal = self.mode === "days" ? "real" : "dec";
-      var target = clock.day(st), guard = 0;
-      while (st.day < target && guard++ < LAST_DAY) nextDay(st, true);
+      replay(st, p.pending || [], clock.day(st), true);
       var v = view(st, clock.slot(st)), away = !!st.runaway;
       var fed = away ? 0 : Math.max(0, Math.min(3, st.fedUntil - st.day + 1));
       var attn = away ? 0 : Math.max(0, Math.min(2, st.attnUntil - st.day + 1));
@@ -1567,8 +1731,15 @@
   Widget.prototype.tick = function () {
     if (this.launchShown || !this.data || !this.box.querySelector(".cols")) return;
     if (needsLaunch(this.mode, this.data)) { this.showLaunch(); return; }
-    var changed = false, s = this.data.s, target = this.clock.day(s);
-    while (s.day < target) { nextDay(s); changed = true; }
+    var changed = false, s = this.data.s, target = this.clock.day(s), mine = this.mode === "days" ? this.myPending || [] : [];
+    if (s.day < target) changed = true;
+    var used = replay(s, mine, target, false);
+    if (used.length) {
+      changed = true; this.myPending = mine.filter(function (it) { return used.indexOf(it.id) === -1; });
+      var self = this;
+      Shared.ack(this.mode, this.data, used);
+      this.showResult({ text: "Петситтер приходил: принесённое уже в журнале.", tone: "good" });
+    }
     if (changed) this.queueSave();
     if (this.box.querySelector(".cols")) this.render();
   };
@@ -1955,7 +2126,7 @@
         "</style>" +
         '<div class="card" role="status"><img alt="" src="' + sprite(v.pet, worst.art) + '"><div><b>' + esc(petTitle(v.pet, v.nick)) + "</b>" +
         lines.map(function (x) { return '<p class="' + x.tone + '">' + esc(x.t) + "</p>"; }).join("") +
-        (lines.some(function (x) { return x.tone === "bad" && x.art !== "sick"; }) ? '<p class="note">Нет своих постов? Подойдут ссылки на сообщения твинков и игрока-помощника, если вписать их в ссылкоприемнике.</p>' : "") +
+        (lines.some(function (x) { return x.tone === "bad" && x.art !== "sick"; }) ? '<p class="note">Нет своих постов? Подойдут ссылки на сообщения твинков и игрока-помощника. А если вас не будет, назначьте петситтера: это делается в ссылкоприемнике.</p>' : "") +
         (v.url ? '<a href="' + esc(v.url) + '">К зверю →</a>' : "") +
         '</div><button type="button" aria-label="Скрыть до завтра" title="Скрыть до завтра">×</button></div>';
       root.querySelector("img").addEventListener("error", function () { this.src = sprite(v.pet, "normal"); }, { once: true });
@@ -1996,7 +2167,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.3.2" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.4.0" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
