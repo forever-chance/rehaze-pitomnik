@@ -1944,8 +1944,11 @@
         " background: #fffaf4; border: 1px solid #e6d8c8; box-shadow: 0 10px 30px rgba(43,30,37,.22); font: 13px/1.4 Inter, system-ui, sans-serif; color: #2b1e25; position: relative; }" +
         " img { width: 56px; height: 56px; object-fit: contain; border-radius: 10px; background: #f6ede2; }" +
         " b { display: block; font: 600 14px/1.3 Unbounded, Inter, system-ui, sans-serif; padding-right: 18px; margin-bottom: 4px; }" +
-        " p { margin: 0 0 3px; } .bad { color: #a3283b; } .warn { color: #9a6418; } .note { margin-top: 6px; font-size: 12px; line-height: 1.35; color: #7d6b71; }" +
-        " a { display: inline-block; margin-top: 6px; color: #2f6b47; font-weight: 600; text-decoration: none; } a:hover { text-decoration: underline; }" +
+        " p { margin: 0 0 6px; } .bad, .warn { padding: 6px 9px; border-radius: 9px; border: 1px solid; }" +
+        " .bad { background: #f6dade; border-color: #ecc3ca; color: #a3283a; } .warn { background: #f6e5c8; border-color: #ead1a6; color: #9a5f0f; }" +
+        " .note { margin: 2px 0 0; font-size: 12px; line-height: 1.35; color: #7d6b71; }" +
+        " a { display: inline-block; margin-top: 10px; padding: 6px 14px; border-radius: 999px; background: #3a7a4f; color: #fff; font-weight: 600; text-decoration: none; }" +
+        " a:hover, a:focus-visible { background: #2f6b4a; outline: none; box-shadow: 0 0 0 3px rgba(58,122,79,.25); }" +
         " button { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: none; color: #a3949a; font: 18px/1 system-ui, sans-serif; cursor: pointer; }" +
         " button:hover { background: #f3e8dc; color: #2b1e25; }" +
         " @media (prefers-reduced-motion: no-preference) { .card { animation: in .25s ease-out; } @keyframes in { from { transform: translateY(12px); opacity: 0; } } }" +
@@ -1993,7 +1996,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.3.1" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.3.2" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
