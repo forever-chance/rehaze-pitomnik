@@ -872,7 +872,7 @@
   /* ---------- Обучение ---------- */
   var TOUR_WELCOME = ["До конца декабря мы предлагаем вам взять под опеку и заботиться об одном из шести рождественских зверей: кормить его, развлекать и добывать новые игрушки. Если к концу месяца зверик останется с вами, он принарядится и вернется к вам с новыми гостинцами.","У всех зверей одинаковые потребности, но разные характеры, причуды и игрушки."];
   var TOUR_CHOICE = "Выбрать зверика можно только один раз. Если вы ещё не определились, вернитесь к остальным обитателям питомника.";
-  var TOUR_ALTS = "Если у вас есть твинки, можно указать номера их профилей. Тогда сообщения, написанные с этих аккаунтов, тоже можно будет приносить зверику. Добавить или изменить список твинков можно и после заселения. А можно не вносить и оставить за собой возможность завести за твинков других зверей, если достаточно верите в свои силы, что справитесь с двумя, тремя и более.";
+  var TOUR_ALTS = "Если у вас есть твинки, можно указать номера их профилей. Тогда сообщения, написанные с этих аккаунтов, тоже можно будет приносить зверику. Сюда же можно вписать игрока-помощника на время лоу: ссылки на его сообщения тоже подойдут вашему зверику, приносить их нужно самим. Добавить или изменить список можно и после заселения. А можно не вносить и оставить за собой возможность завести за твинков других зверей, если достаточно верите в свои силы, что справитесь с двумя, тремя и более.";
   var TOUR_STEPS = [
   {
     "id": "clock",
@@ -969,7 +969,7 @@
     "sel": "[data-id='altsLine']",
     "onlyDays": true,
     "text": [
-      "Здесь можно в любой момент изменить список персонажей, чьи сообщения принимает ваш зверик."
+      "Здесь можно в любой момент изменить список персонажей, чьи сообщения принимает ваш зверик. Сюда же можно вписать игрока-помощника, если у вас лоу: ссылки на его сообщения тоже подойдут."
     ]
   },
   {
@@ -1212,7 +1212,7 @@
         confirm.innerHTML = (self.skipIntro ? "" : '<span class="tour-count">2 из ' + (tourSteps(self.mode, Shared.on()).length + 2) + '</span>') +
           '<img src="' + sprite(k, "normal") + '" alt=""><p class="petname">' + PETS[k].name + '</p><p class="tour-text">' + esc(TOUR_CHOICE) + "</p>" +
           nickField("") +
-          (self.mode === "days" ? (self.skipIntro ? "" : '<p class="tour-text">' + esc(TOUR_ALTS) + '</p>') + '<label class="altsfield">Твинки, если хотите, чтобы их сообщения тоже кормили этого зверя' +
+          (self.mode === "days" ? (self.skipIntro ? "" : '<p class="tour-text">' + esc(TOUR_ALTS) + '</p>') + '<label class="altsfield">Твинки или игрок-помощник, если хотите, чтобы их сообщения тоже кормили этого зверя' +
             '<input type="text" inputmode="numeric" autocomplete="off" data-id="altsInput" placeholder="номера профилей через запятую" value="' + esc(((self.data && self.data.alts) || []).join(", ")) + '"></label>' +
             '<p class="hint">Номер профиля — цифры в адресе профиля после <code>id=</code>. Можно оставить пустым и добавить потом.</p>' : "") +
           '<div class="row"><button type="button" class="primary" data-id="take">Взять</button><button type="button" data-id="back">Назад</button></div>' +
@@ -1493,7 +1493,7 @@
     var line = this.$("altsLine"), self = this;
     if (!line) return;
     var alts = this.data.alts || [];
-    line.innerHTML = "Твинки, чьи сообщения тоже считаются: " + (alts.length ? alts.map(function (id) { return esc(altLabel(id)); }).join(", ") : "не указаны") +
+    line.innerHTML = "Твинки и помощники, чьи сообщения тоже считаются: " + (alts.length ? alts.map(function (id) { return esc(altLabel(id)); }).join(", ") : "не указаны") +
       ' · <button type="button" class="linkish" data-id="altsEdit">' + (alts.length ? "изменить" : "добавить") + "</button>";
     this.$("altsEdit").addEventListener("click", function () {
       line.innerHTML = '<input type="text" inputmode="numeric" autocomplete="off" data-id="altsEditInput" placeholder="номера профилей через запятую" value="' + esc(alts.join(", ")) + '">' +
@@ -1944,7 +1944,7 @@
         " background: #fffaf4; border: 1px solid #e6d8c8; box-shadow: 0 10px 30px rgba(43,30,37,.22); font: 13px/1.4 Inter, system-ui, sans-serif; color: #2b1e25; position: relative; }" +
         " img { width: 56px; height: 56px; object-fit: contain; border-radius: 10px; background: #f6ede2; }" +
         " b { display: block; font: 600 14px/1.3 Unbounded, Inter, system-ui, sans-serif; padding-right: 18px; margin-bottom: 4px; }" +
-        " p { margin: 0 0 3px; } .bad { color: #a3283b; } .warn { color: #9a6418; }" +
+        " p { margin: 0 0 3px; } .bad { color: #a3283b; } .warn { color: #9a6418; } .note { margin-top: 6px; font-size: 12px; line-height: 1.35; color: #7d6b71; }" +
         " a { display: inline-block; margin-top: 6px; color: #2f6b47; font-weight: 600; text-decoration: none; } a:hover { text-decoration: underline; }" +
         " button { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: none; color: #a3949a; font: 18px/1 system-ui, sans-serif; cursor: pointer; }" +
         " button:hover { background: #f3e8dc; color: #2b1e25; }" +
@@ -1952,6 +1952,7 @@
         "</style>" +
         '<div class="card" role="status"><img alt="" src="' + sprite(v.pet, worst.art) + '"><div><b>' + esc(petTitle(v.pet, v.nick)) + "</b>" +
         lines.map(function (x) { return '<p class="' + x.tone + '">' + esc(x.t) + "</p>"; }).join("") +
+        (lines.some(function (x) { return x.tone === "bad" && x.art !== "sick"; }) ? '<p class="note">Нет своих постов? Подойдут ссылки на сообщения твинков и игрока-помощника, если вписать их в ссылкоприемнике.</p>' : "") +
         (v.url ? '<a href="' + esc(v.url) + '">К зверю →</a>' : "") +
         '</div><button type="button" aria-label="Скрыть до завтра" title="Скрыть до завтра">×</button></div>';
       root.querySelector("img").addEventListener("error", function () { this.src = sprite(v.pet, "normal"); }, { once: true });
@@ -1992,7 +1993,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.3.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.3.1" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
