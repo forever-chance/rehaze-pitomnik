@@ -1263,6 +1263,7 @@
     this.tick();
     this.buildGallery();
     this.render();
+    Remind.remember(this.mode, this.data);
     if (!this.timer) this.timer = setInterval(function () { self.tick(); }, 1000);
     if (Shared.on() && this.othersTimer) { this.$("othersCard").hidden = false; this.othersSig = null; this.renderOthers(); }
     if (Shared.on() && !this.othersTimer) {
@@ -1559,6 +1560,7 @@
     this.saveTimer = setTimeout(function () {
       var el = self.$("saving"); if (el) el.textContent = "сохраняю…";
       Store.save(self.mode, self.data).then(function (ok) { if (el) el.textContent = ok ? "" : "не сохранилось, попробую при следующем действии"; });
+      Remind.remember(self.mode, self.data);
       self.queuePush();
     }, 1000);
   };
@@ -1871,6 +1873,96 @@
     if (this.tourActive) this.placeTour(false);
   };
 
+  /* ---------- Напоминалки на остальных страницах форума ---------- */
+  // Виджет оставляет в браузере короткую сводку о звере. На страницах без виджета скрипт
+  // считает по ней, всё ли со зверем в порядке, и показывает карточку в углу.
+  // К форуму идёт не больше одного запроса в час, и только когда зверю что-то нужно.
+  var Remind = {
+    key: function () { return "pitomnik_remind_v1_" + (window.UserID || 0); },
+    hideKey: function () { return "pitomnik_remind_hide_" + (window.UserID || 0); },
+    checkKey: function () { return "pitomnik_remind_check_" + (window.UserID || 0); },
+    get: function (k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } },
+    put: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* нет хранилища */ } },
+    snap: function (d) {
+      var s = d.s;
+      return { pet: d.pet, nick: s.nick || "", fedUntil: s.fedUntil, attnUntil: s.attnUntil, day: s.day, runaway: !!s.runaway, final: isFinal(s),
+        sick: s.sick ? { thought: !!s.sick.thought, scratch: !!s.sick.scratch } : null };
+    },
+    remember: function (mode, d) {
+      if (mode !== "days" || !Store.onForum() || !d || !d.s || needsLaunch(mode, d)) return;
+      var v = this.snap(d);
+      v.url = location.href.split("#")[0]; v.at = Date.now();
+      this.put(this.key(), v);
+    },
+    // что сказать игроку; пустой список — всё хорошо
+    lines: function (v, today) {
+      var out = [], h = today - v.fedUntil, l = today - v.attnUntil;
+      if (v.runaway || h >= 3 || l >= 3) return [{ t: "Зверь сбежал. Приманите его свежим игровым постом.", tone: "bad", art: "runaway" }];
+      if (v.final || today > LAST_DAY) return [];
+      if (v.sick) {
+        var same = v.day === today, need = [];
+        if (!same || !v.sick.thought) need.push("мысль");
+        if (!same || !v.sick.scratch) need.push("поглаживание");
+        if (need.length) out.push({ t: "Несварение: сегодня для лечения ещё нужно: " + need.join(" и ") + ".", tone: "bad", art: "sick" });
+      }
+      if (h >= 1) out.push({ t: "Голоден " + (h >= 2 ? "второй день: завтра сбежит." : "первый день."), tone: "bad", art: "hungry" });
+      else if (h === 0 && !v.sick) out.push({ t: "Еды хватит только до конца дня.", tone: "warn", art: "normal" });
+      if (l >= 1) out.push({ t: "Скучает " + (l >= 2 ? "второй день: завтра сбежит." : "первый день."), tone: "bad", art: "lonely" });
+      else if (l === 0) out.push({ t: "Внимания хватит только до конца дня.", tone: "warn", art: "normal" });
+      return out;
+    },
+    sig: function (lines) { return lines.map(function (x) { return x.t; }).join("|"); },
+    run: function () {
+      if (!Store.onForum() || Date.now() < LAUNCH || document.querySelector(".pitomnik-host, [data-pitomnik]")) return;
+      var self = this, v = this.get(this.key());
+      if (!v || !PETS[v.pet]) return;
+      var today = calDay(), hide = this.get(this.hideKey());
+      if (hide && hide.day === today) return;
+      var lines = this.lines(v, today);
+      if (!lines.length) return;
+      // Сводка в этом браузере могла устареть: зверя кормили с другого устройства. Раз в час сверяемся с форумом.
+      var chk = this.get(this.checkKey()) || 0;
+      if (Date.now() - chk < 3600000) { this.show(v, lines, today); return; }
+      this.put(this.checkKey(), Date.now());
+      Store.load("days").then(function (d) {
+        if (d && d.s && d.pet && !needsLaunch("days", d)) {
+          var fresh = self.snap(d); fresh.url = v.url; fresh.at = Date.now();
+          self.put(self.key(), fresh); v = fresh; lines = self.lines(v, today);
+        }
+        if (lines.length) self.show(v, lines, today);
+      });
+    },
+    show: function (v, lines, today) {
+      var self = this, host = document.createElement("div");
+      host.className = "pitomnik-remind";
+      [["position", "fixed"], ["right", "16px"], ["bottom", "16px"], ["z-index", "2147483000"], ["width", "min(300px, calc(100vw - 32px))"], ["margin", "0"], ["padding", "0"]]
+        .forEach(function (d) { host.style.setProperty(d[0], d[1], "important"); });
+      var root = host.attachShadow({ mode: "open" });
+      var worst = lines.filter(function (x) { return x.tone === "bad"; })[0] || lines[0];
+      root.innerHTML = "<style>" +
+        ":host { all: initial; } .card { box-sizing: border-box; display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: start; padding: 12px 12px 12px 10px; border-radius: 14px;" +
+        " background: #fffaf4; border: 1px solid #e6d8c8; box-shadow: 0 10px 30px rgba(43,30,37,.22); font: 13px/1.4 Inter, system-ui, sans-serif; color: #2b1e25; position: relative; }" +
+        " img { width: 56px; height: 56px; object-fit: contain; border-radius: 10px; background: #f6ede2; }" +
+        " b { display: block; font: 600 14px/1.3 Unbounded, Inter, system-ui, sans-serif; padding-right: 18px; margin-bottom: 4px; }" +
+        " p { margin: 0 0 3px; } .bad { color: #a3283b; } .warn { color: #9a6418; }" +
+        " a { display: inline-block; margin-top: 6px; color: #2f6b47; font-weight: 600; text-decoration: none; } a:hover { text-decoration: underline; }" +
+        " button { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: none; color: #a3949a; font: 18px/1 system-ui, sans-serif; cursor: pointer; }" +
+        " button:hover { background: #f3e8dc; color: #2b1e25; }" +
+        " @media (prefers-reduced-motion: no-preference) { .card { animation: in .25s ease-out; } @keyframes in { from { transform: translateY(12px); opacity: 0; } } }" +
+        "</style>" +
+        '<div class="card" role="status"><img alt="" src="' + sprite(v.pet, worst.art) + '"><div><b>' + esc(petTitle(v.pet, v.nick)) + "</b>" +
+        lines.map(function (x) { return '<p class="' + x.tone + '">' + esc(x.t) + "</p>"; }).join("") +
+        (v.url ? '<a href="' + esc(v.url) + '">К зверю →</a>' : "") +
+        '</div><button type="button" aria-label="Скрыть до завтра" title="Скрыть до завтра">×</button></div>';
+      root.querySelector("img").addEventListener("error", function () { this.src = sprite(v.pet, "normal"); }, { once: true });
+      root.querySelector("button").addEventListener("click", function () {
+        self.put(self.hideKey(), { day: today });
+        host.remove();
+      });
+      (document.body || document.documentElement).appendChild(host);
+    }
+  };
+
   /* ---------- Поиск меток в постах ---------- */
   function mount(el, mode) {
     if (el.__pitomnik) return;
@@ -1900,7 +1992,8 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.2.2" };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { scan(document); });
-  else scan(document);
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.3.0" };
+  function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 })();
