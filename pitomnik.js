@@ -27,7 +27,7 @@
   var MINUTE_DAY_MS = 60000;
   // После старта дни считаются от 1 декабря у всех: поздний игрок начинает сразу с текущего дня.
   // Взять зверя можно до CLOSE_DAY декабря включительно.
-  var CLOSE_DAY = 10;
+  var CLOSE_DAY = 13;
   function launchDay() { return mskDayIndex(LAUNCH); }
   function calDay() { return mskDayIndex(Date.now()) - launchDay() + 1; }
   function adoptClosed(mode) { return mode === "days" && Date.now() >= LAUNCH && calDay() > CLOSE_DAY; }
@@ -2167,7 +2167,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.4.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.4.1" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
