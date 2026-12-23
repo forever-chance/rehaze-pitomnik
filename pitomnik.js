@@ -188,6 +188,7 @@
       var st = {};
       Object.keys(data.s).forEach(function (k) { if (k !== "eaten" && k !== "log") st[k] = data.s[k]; });
       st.sitters = data.sitters || [];
+      st.alts = data.alts || []; // твинки: петситтер — это игрок целиком, со всеми своими профилями
       // Токен форума сюда не попадает никогда: только ID, ник, зверь, секретный ключ виджета и состояние
       var body = JSON.stringify({ action: "push", mode: mode, user_id: String(window.UserID), name: userName(), pet: data.pet, key: data.key, state: JSON.stringify(st) });
       return net(this.url(), { method: "POST", body: body, headers: { "Content-Type": "text/plain;charset=utf-8" } })
@@ -1147,7 +1148,7 @@
       (debug ? '<p class="legend">Отладка: метки в любом регистре, где угодно в тексте. <code>OLD</code> делает еду несвежей, а игру просроченной.</p>' : "") +
       '<span class="saving" data-id="saving"></span></div>' +
       "</form></section>";
-    if (!debug) recv += '<section class="card" data-id="wardsCard" hidden><h2>Подопечные</h2><p class="legend">Звери, хозяева которых назначили вас петситтером. Приносите им свои свежие сообщения или сообщения хозяина и гладьте раз в день: хозяин получит всё, когда зайдёт.</p><div data-id="wards"></div></section>';
+    if (!debug) recv += '<section class="card" data-id="wardsCard" hidden><h2>Подопечные</h2><p class="legend">Звери, хозяева которых назначили петситтером вас или одного из ваших твинков. Приносите им свежие сообщения — свои, своих твинков или хозяина — и гладьте раз в день: хозяин получит всё, когда зайдёт.</p><div data-id="wards"></div></section>';
     var ctl = (debug ? '<section class="card"><h2>Отладка</h2><div class="row">' +
         '<button type="button" data-id="skip">Пропустить день</button><button type="button" data-id="auto">Идеальный уход до 31-го</button>' +
         '<button type="button" class="danger" data-id="reset">Начать заново с тем же зверем</button></div></section>' : "");
@@ -1200,7 +1201,7 @@
     Store.load(mode).then(function (d) {
       // Сначала узнаём, что принесли петситтеры, чтобы пропущенные дни пересчитались вместе с этим
       if (!(d && d.key && mode === "days" && Shared.on())) return d;
-      return Shared.list(mode).then(function (pets) { self.takeList(pets); return d; });
+      return Shared.list(mode).then(function (pets) { self.takeList(pets, d); return d; });
     }).then(function (d) {
       if (d && d.v === 2 && PETS[d.pet] && d.s) {
         self.data = d;
@@ -1253,8 +1254,15 @@
   Widget.prototype.showChooser = function () {
     var self = this;
     if (adoptClosed(this.mode) && !this.lateOk) {
+      // Без своего зверя можно хотя бы посмотреть на чужих
       this.box.innerHTML = '<div class="wrap panel lay-1" lang="ru"><header><h1>' + modeTitle(this.mode) + '</h1></header>' +
-        '<section class="card"><p class="msg">Заселение в питомник закрылось ' + CLOSE_DAY + ' декабря. Приходите в следующий раз!</p></section></div>';
+        '<section class="card"><p class="msg">Заселение в питомник закрылось ' + CLOSE_DAY + ' декабря. Своего зверя уже не завести, но посмотреть на чужих можно.</p></section>' +
+        (Shared.on() ? '<section class="card side" data-id="othersCard"><details data-id="othersCut" open><summary>Другие звери <span class="count" data-id="othersCount"></span></summary><div data-id="others"><p class="legend">Загружаю…</p></div></details></section>' : "") +
+        "</div>";
+      if (Shared.on()) {
+        var guest = this;
+        Shared.list(this.mode).then(function (pets) { guest.others = pets; guest.othersSig = null; guest.renderOthers(); });
+      }
       return;
     }
     this.box.innerHTML = chooserTemplate(this.mode, this.skipIntro);
@@ -1512,7 +1520,7 @@
   Widget.prototype.sizeOthers = function () {
     var self = this, ob = this.root.querySelector(".othersbox.drag");
     if (!ob || ob.offsetParent === null) return;
-    var ui = this.data.ui || (this.data.ui = {});
+    var ui = this.data ? (this.data.ui || (this.data.ui = {})) : (this.guestUi || (this.guestUi = {}));
     var rowBottoms = function () {
       var top = ob.getBoundingClientRect().top, seen = {}, out = [];
       ob.querySelectorAll(".others li").forEach(function (li) {
@@ -1542,7 +1550,7 @@
           var b = rowBottoms(), n = 0;
           while (n < b.length && b[n] <= now + 2) n++;
           n = setRows(n || 1);
-          if (n && n !== ui.othersRows) { ui.othersRows = n; delete ui.othersH; self.queueSave(); }
+          if (n && n !== ui.othersRows) { ui.othersRows = n; delete ui.othersH; if (self.data) self.queueSave(); }
         }, 300);
       }).observe(ob);
     }
@@ -1576,7 +1584,7 @@
       ' · <button type="button" class="linkish" data-id="sittersEdit">' + (ids.length ? "изменить" : "назначить") + "</button>";
     this.$("sittersEdit").addEventListener("click", function () {
       line.innerHTML = '<input type="text" inputmode="numeric" autocomplete="off" data-id="sittersInput" placeholder="номера профилей через запятую" value="' + esc(ids.join(", ")) + '">' +
-        '<span class="hint">Номер профиля — цифры в адресе профиля после <code>id=</code>. У петситтера должен быть свой зверь в питомнике.</span>' +
+        '<span class="hint">Номер профиля — цифры в адресе профиля после <code>id=</code>. Можно вписать любой профиль игрока: присматривать он сможет с того своего профиля, где у него зверь и где этот профиль записан в твинках.</span>' +
         '<span class="row" style="margin-top:6px"><button type="button" class="attn" data-id="sittersSave">Сохранить</button><button type="button" data-id="sittersCancel">Отмена</button></span>';
       self.$("sittersInput").focus();
       self.$("sittersCancel").addEventListener("click", function () { self.renderSitters(); });
@@ -1652,7 +1660,9 @@
       return send("scratch", "", "Погладили. Хозяин увидит это в журнале.");
     }
     var raw = input ? input.value : "";
-    checkLink(raw, [oid]).then(function (c) {
+    // Нести можно своё, своих твинков, хозяина и его твинков
+    var authors = [oid].concat((this.data.alts || []).map(String), ((p.state && p.state.alts) || []).map(String));
+    checkLink(raw, authors).then(function (c) {
       if (c.error) return say2(c.error, "warn");
       if (c.stale) return say2("Петситтер приносит только свежее: " + c.label.toLowerCase(), "warn");
       var r = apply(sim, c.type, false, c.key);
@@ -1671,14 +1681,18 @@
     Shared.list(this.mode).then(function (pets) { self.takeList(pets); self.renderOthers(); self.renderWards(); });
   };
   // Общий список: соседи, свои принесённые петситтером вещи и звери, за которыми я присматриваю
-  Widget.prototype.takeList = function (pets) {
+  Widget.prototype.takeList = function (pets, data) {
     var me = String(window.UserID);
     this.others = pets; this.othersSig = null; this.wardsSig = null; this.listFresh = pets ? Date.now() : 0;
     if (!pets) return;
     var mine = pets.filter(function (p) { return String(p.user_id) === me; })[0];
     this.myPending = (mine && mine.pending) || [];
+    // Я петситтер, если хозяин вписал меня или любого из моих твинков
+    var own = data || this.data, selves = [me].concat(((own && own.alts) || []).map(String));
     this.wards = pets.filter(function (p) {
-      return String(p.user_id) !== me && PETS[p.pet] && p.state && typeof p.state === "object" && (p.state.sitters || []).map(String).indexOf(me) !== -1;
+      if (String(p.user_id) === me || !PETS[p.pet] || !p.state || typeof p.state !== "object") return false;
+      var sit = (p.state.sitters || []).map(String);
+      return selves.some(function (id) { return sit.indexOf(id) !== -1; });
     });
   };
   Widget.prototype.renderOthers = function () {
@@ -2167,7 +2181,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.4.1" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.4.2" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();

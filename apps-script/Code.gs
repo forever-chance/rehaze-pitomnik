@@ -9,7 +9,8 @@
  *                               { action: "deliver", mode, sitter_id, name, key, owner_id, kind, item }
  *                               { action: "ack", mode, user_id, key, ids }
  *
- * Петситтеры. Хозяин перечисляет их в state.sitters. Ситтер приносит зверю хозяина еду,
+ * Петситтеры. Хозяин перечисляет их в state.sitters. Подходит и твинк ситтера: запрос
+ * принимается от профиля со зверем, если назначен он сам или любой из его state.alts. Ситтер приносит зверю хозяина еду,
  * игру или поглаживание: запрос подписан ключом ситтера, а хозяин должен его назначить.
  * Принесённое ждёт в листе deliveries (pending у зверя в списке), пока виджет хозяина
  * не зачтёт его в нужные дни и не пришлёт ack.
@@ -166,7 +167,9 @@ function deliver_(b) {
     var orow = petRow_(data, b.mode, oid);
     var st = orow && parse_(orow[1][5]);
     var sitters = (st && st.sitters || []).map(String);
-    if (sitters.indexOf(sid) === -1) return json_({ ok: false, error: 'not sitter' });
+    // Петситтер — игрок целиком: хозяин мог вписать любой его профиль, в том числе твинка без зверя
+    var sst = parse_(srow[1][5]), selves = [sid].concat((sst && sst.alts || []).map(String));
+    if (!selves.some(function (id) { return sitters.indexOf(id) !== -1; })) return json_({ ok: false, error: 'not sitter' });
     var dsh = delSheet_(), rows = dsh.getDataRange().getValues().slice(1).filter(function (r) { return r[0] === b.mode && String(r[1]) === oid; });
     if (rows.length >= MAX_PENDING) return json_({ ok: false, error: 'queue full' });
     if (rows.some(function (r) { return String(r[7]) === item; })) return json_({ ok: false, error: b.kind === 'scratch' ? 'scratched' : 'duplicate' });
