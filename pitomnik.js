@@ -25,15 +25,15 @@
   // в этот момент обнуляются: хозяин выбирает, оставить зверя или взять другого.
   var LAUNCH = +(window.PITOMNIK_LAUNCH || Date.UTC(2026, 10, 30, 21, 0, 0));
   var MINUTE_DAY_MS = 60000;
-  // Финал (зверь наряжается и приносит подарок) — 31 декабря в 17:00 по Москве, а не в полночь.
-  // До этого 31-е продолжает 30-й игровой день: кормить и гладить можно, голод и скука не наступают.
+  // Финал (зверь наряжается и приносит подарок) — 31 декабря в 17:00 по Москве.
+  // С полуночи до 17:00 31-го прогресс заморожен на итогах 30-го: беглеца ещё можно приманить постом,
+  // остальным кормить и развлекать не нужно, а игрушки из достижений работают без лимита.
   var FINAL_AT = +(window.PITOMNIK_FINAL_AT || Date.UTC(2026, 11, 31, 14, 0, 0));
-  function holdFinal(d) { return d >= LAST_DAY && Date.now() < FINAL_AT ? LAST_DAY - 1 : d; }
   // После старта дни считаются от 1 декабря у всех: поздний игрок начинает сразу с текущего дня.
   // Взять зверя можно до CLOSE_DAY декабря включительно.
   var CLOSE_DAY = 13;
   function launchDay() { return mskDayIndex(LAUNCH); }
-  function calDay() { return holdFinal(mskDayIndex(Date.now()) - launchDay() + 1); }
+  function calDay() { return mskDayIndex(Date.now()) - launchDay() + 1; }
   function adoptClosed(mode) { return mode === "days" && Date.now() >= LAUNCH && calDay() > CLOSE_DAY; }
   var MSK_OFFSET_MS = 3 * 3600000; // Москва: UTC+3 круглый год
   var CODES = { mys: "thought", zay: "claim", pst: "post", igr: "play" };
@@ -222,7 +222,7 @@
   /* ---------- Часы: минуты или сутки по МСК ---------- */
   function Clock(mode) { this.mode = mode; }
   Clock.prototype.day = function (s) {
-    if (this.mode === "days") return holdFinal(Math.min(LAST_DAY, mskDayIndex(Date.now()) - s.adoptDay + 1));
+    if (this.mode === "days") return Math.min(LAST_DAY, mskDayIndex(Date.now()) - s.adoptDay + 1);
     var elapsed = (s.pausedAt || Date.now()) - s.start;
     return Math.min(LAST_DAY, Math.floor(elapsed / MINUTE_DAY_MS) + 1);
   };
@@ -235,7 +235,7 @@
   Clock.prototype.msLeft = function (s) {
     if (this.mode === "days") {
       var now = Date.now();
-      if (this.day(s) === LAST_DAY - 1 && now < FINAL_AT) return FINAL_AT - now; // последний день тянется до финала
+      if (frozen(s)) return FINAL_AT - now; // 31-е: до финала
       return (mskDayIndex(now) + 1) * 86400000 - MSK_OFFSET_MS - now;
     }
     var elapsed = (s.pausedAt || Date.now()) - s.start;
@@ -276,7 +276,19 @@
   // Запас выражен днями, включая текущий. На диете запасать еду нельзя.
   function foodCap(s) { return Math.min(LAST_DAY, s.day + (s.sick ? 0 : 2)); }
   function attentionCap(s) { return Math.min(LAST_DAY, s.day + 1); }
-  function isFinal(s) { return s.day >= LAST_DAY && !s.runaway; }
+  // в минутной отладке финал наступает сразу на 31-й день
+  function finalOpen(s) { return s.cal !== "real" || Date.now() >= FINAL_AT; }
+  function isFinal(s) { return s.day >= LAST_DAY && !s.runaway && finalOpen(s); }
+  function frozen(s) { return s.day >= LAST_DAY && !finalOpen(s); }
+  // Сообщение о финале — один раз, когда он наступил (в полночь или в 17:00 31-го)
+  function finalLog(s) {
+    if (s.finalLogged || s.day < LAST_DAY || !finalOpen(s)) return false;
+    s.finalLogged = true;
+    if (s.runaway) say(s, "Финал, " + dateOf(s, s.day) + ": зверь так и не вернулся, подарка не будет.", "bad");
+    else say(s, "Финал, " + dateOf(s, s.day) + ": зверь вырос, нарядился и принёс подарок.", "good");
+    return true;
+  }
+  var FROZEN_MSG = "Прогресс заморожен до финала в 17:00: кормить и развлекать больше не нужно. Можно играть с игрушками сколько угодно.";
   function result(ok, r) { r.ok = ok; return r; }
 
   /* ---------- Достижения и игрушки ---------- */
@@ -365,13 +377,13 @@
         s.runaway = { day: s.day, why: h >= 3 && l >= 3 ? "both" : h >= 3 ? "food" : "attn" }; s.sick = null;
         say(s, "Зверь сбежал от " + (h >= 3 && l >= 3 ? "голода и одиночества" : h >= 3 ? "голода" : "одиночества") + ". Приманить можно только игровым постом.", "bad");
       } else {
-        if (h >= 1) log("Голоден " + h + "-й день из двух.", "warn");
-        if (l >= 1) log("Скучает без внимания " + l + "-й день из двух.", "warn");
+        if (h >= 1 && s.day < LAST_DAY) log("Голоден " + h + "-й день из двух.", "warn");
+        if (l >= 1 && s.day < LAST_DAY) log("Скучает без внимания " + l + "-й день из двух.", "warn");
       }
     }
-    if (s.day === LAST_DAY) {
-      if (s.runaway) say(s, "Последний день, " + dateOf(s, s.day) + ": зверь в бегах, подарка не будет.", "bad");
-      else say(s, "Последний день, " + dateOf(s, s.day) + ": зверь вырос, нарядился и принёс подарок.", "good");
+    if (s.day === LAST_DAY && !finalLog(s)) {
+      if (s.runaway) say(s, "Последний день: зверь в бегах. До 17:00 его ещё можно приманить свежим игровым постом, иначе подарка не будет.", "bad");
+      else say(s, "Последний день: прогресс заморожен до финала в 17:00. Игрушки сегодня без лимита.", "good");
     }
   }
 
@@ -386,11 +398,12 @@
         s.runaway = null; s.fedUntil = s.day; s.attnUntil = Math.max(s.attnUntil, s.day); s.streak = 0; s.bored = false; s.staleGames = 0; s.reaction = "returned";
         var r = say(s, "Беглец пришёл на запах игрового поста и вернулся. Сыт на сегодня.", "good");
         s.cnt.posts += 1; unlock(s, "first"); unlock(s, "prodigal"); achCheck(s);
-        if (s.day === LAST_DAY) say(s, "Успел к финалу: зверь нарядился и принёс подарок.", "good");
+        if (s.day === LAST_DAY) say(s, finalOpen(s) ? "Успел к финалу: зверь нарядился и принёс подарок." : "Успел к финалу: в 17:00 зверь нарядится и принесёт подарок.", "good");
         return result(true, r);
       }
       return result(false, say(s, "Беглеца приманивает только свежий игровой пост.", "warn"));
     }
+    if (frozen(s)) return result(false, { text: FROZEN_MSG, tone: "" });
     if (s.sulkDay === s.day) return result(false, say(s, "Сидит спиной: обижен до полуночи и от еды отворачивается.", "warn"));
     if (s.fedUntil >= foodCap(s)) { s.reaction = "full"; return result(false, say(s, "Не лезет: сыт по " + dateOf(s, s.fedUntil) + ".", "warn")); }
     if (stale) {
@@ -422,6 +435,7 @@
   function play(s, stale) {
     if (isFinal(s)) return result(false, say(s, "Финал: зверь уже принёс подарок.", ""));
     if (s.runaway) return result(false, say(s, "Играть не с кем: зверь в бегах.", "warn"));
+    if (frozen(s)) return result(false, { text: FROZEN_MSG, tone: "" });
     if (s.sulkDay === s.day) return result(false, say(s, "Сидит спиной: обижен до полуночи и играть не хочет.", "warn"));
     if (s.attnUntil >= attentionCap(s)) return result(false, say(s, "Зверь доволен по " + dateOf(s, s.attnUntil) + ".", "warn"));
     if (stale) {
@@ -445,7 +459,7 @@
     if (s.sulkDay === s.day) return say(s, "Сидит спиной: обижен до полуночи и " + (toy ? "играть не хочет" : "гладить себя не даёт") + ".", "warn");
     achInit(s);
     if (toy && s.ach.indexOf(toy) === -1) return { text: "Эта игрушка ещё не открыта.", tone: "warn" };
-    if (toy && s.toyDay === s.day) return { text: "Сегодня уже играли. Одна игрушка в день, следующая завтра.", tone: "warn" };
+    if (toy && s.toyDay === s.day && !frozen(s)) return { text: "Сегодня уже играли. Одна игрушка в день, следующая завтра.", tone: "warn" };
     var extra = s.attnUntil >= s.day && !(s.sick && !s.sick.scratch); // внимание на сегодня уже есть
     s.attnUntil = Math.max(s.attnUntil, s.day);
     s.reaction = "petted";
@@ -453,7 +467,9 @@
     s.cnt.strokes += 1; achCheck(s);
     if (toy) {
       var tn = toyOf(s.pet, toy).name;
-      s.reaction = "toy:" + toy; s.toyDay = s.day;
+      s.reaction = "toy:" + toy;
+      if (frozen(s)) return { text: "Играет: " + tn + ".", tone: "good" };
+      s.toyDay = s.day;
       return say(s, "Поиграли: " + tn + ". Внимания хватит по " + dateOf(s, s.attnUntil) + ". Следующая игрушка завтра.", "good");
     }
     // Причуда: после 3–7 поглаживаний подряд зверь выкидывает своё (кот ласково кусает и т. п.)
@@ -595,6 +611,7 @@
     var day = s.day;
     if (isFinal(s)) return { send: { lock: true, text: "Подарок принесён" }, pet: { lock: true, text: "Подарок принесён" }, inputOff: true };
     if (s.runaway) return { send: { text: "Приманить постом" }, pet: { lock: true, text: "Погладить" } };
+    if (frozen(s)) return { send: { lock: true, text: "Прогресс заморожен" }, pet: { text: "Погладить" }, inputOff: true };
     // день обиды: всё замирает, тексты те же, ссылкоприемник тоже неактивен
     if (s.sulkDay === day) return { send: { lock: true, text: "Отдать зверю" }, pet: { lock: true, text: "Погладить" }, inputOff: true };
     var fed = s.fedUntil >= foodCap(s);
@@ -639,10 +656,19 @@
     both: "Не оставляйте зверей надолго без еды и внимания",
     games: "Не давайте зверю просроченные игры!"
   };
+  // Копия без забот: на 31-е до финала зверь не голоден, не скучает, не болеет
+  function calm(s) { var c = Object.assign({}, s); c.calm = true; c.sick = null; c.sulkDay = null; c.fedUntil = Math.max(s.fedUntil, s.day); c.attnUntil = Math.max(s.attnUntil, s.day); return c; }
   function view(s, slot) {
     var P = PETS[s.pet];
     if (isFinal(s)) return { key: "final", text: "Вырос, нарядился и принёс подарок. Здесь будет сообщение с подарком." };
-    if (s.runaway) return { key: "runaway", fb: "sulk", text: "В бегах с " + dateOf(s, s.runaway.day) + ". Приманить можно только игровым постом.", note: RUN_NOTE[s.runaway.why] || RUN_NOTE.both };
+    if (s.runaway) return frozen(s)
+      ? { key: "runaway", fb: "sulk", text: "В бегах с " + dateOf(s, s.runaway.day) + ". До 17:00 ещё можно приманить свежим игровым постом.", note: "Иначе подарка не будет" }
+      : { key: "runaway", fb: "sulk", text: "В бегах с " + dateOf(s, s.runaway.day) + ". Приманить можно только игровым постом.", note: RUN_NOTE[s.runaway.why] || RUN_NOTE.both };
+    if (frozen(s) && !s.calm) {
+      var v = view(calm(s), slot);
+      v.note = "Прогресс заморожен до финала в 17:00. Игрушки сегодня без лимита.";
+      return v;
+    }
     if (s.sulkDay === s.day) return { key: "sulk", text: "Обиделся и сидит спиной до полуночи", note: "Прогресс заморожен. Не давайте зверю просроченные игры!" };
     if (s.reaction === "petted") return { key: "petted", text: P.petted };
     if (s.reaction === "quirk") return { key: P.quirkPic ? "quirk" : "petted", text: P.quirk };
@@ -1756,6 +1782,7 @@
     var changed = false, s = this.data.s, target = this.clock.day(s), mine = this.mode === "days" ? this.myPending || [] : [];
     if (s.day < target) changed = true;
     var used = replay(s, mine, target, false);
+    if (finalLog(s)) changed = true;
     if (used.length) {
       changed = true; this.myPending = mine.filter(function (it) { return used.indexOf(it.id) === -1; });
       var self = this;
@@ -1902,7 +1929,7 @@
     if (!card) return;
     achInit(s);
     var open = !!(this.data.ui && this.data.ui.achOpen) || !!(this.tourActive && this.tourSteps[this.tourIndex].ach);
-    var played = s.toyDay === s.day;
+    var played = s.toyDay === s.day && !frozen(s);
     locked = locked || played;
     var sig = s.ach.join() + "|" + JSON.stringify(s.cnt) + "|" + locked + "|" + played + "|" + open + "|" + Object.keys(missing).length;
     if (sig === this.achSig) return;
@@ -2002,16 +2029,15 @@
   };
   Widget.prototype.render = function () {
     var s = this.state(), P = PETS[s.pet], self = this;
-    var held = this.mode === "days" && s.day === LAST_DAY - 1 && mskDayIndex(Date.now()) > s.adoptDay + s.day - 1;
-    this.$("date").innerHTML = (held ? esc(dateOf(s, s.day + 1)) + ' <span class="daynum">финал в 17:00</span>' : esc(dateOf(s, s.day))) + (this.mode === "minutes" ? ' <span class="daynum">день ' + s.day + " из " + LAST_DAY + "</span>" : "");
+    this.$("date").innerHTML = esc(dateOf(s, s.day)) + (frozen(s) ? ' <span class="daynum">финал в 17:00</span>' : "") + (this.mode === "minutes" ? ' <span class="daynum">день ' + s.day + " из " + LAST_DAY + "</span>" : "");
     var cd = this.$("countdown");
-    if (s.day >= LAST_DAY) cd.textContent = "Цикл закончился";
+    if (s.day >= LAST_DAY && !frozen(s)) cd.textContent = "Цикл закончился";
     else if (s.pausedAt) cd.textContent = "Пауза";
     else {
       var sec = Math.ceil(this.clock.msLeft(s) / 1000);
       if (this.mode === "days") {
         var min = Math.ceil(sec / 60), hh = Math.floor(min / 60), mm = min % 60;
-        cd.textContent = (s.day === LAST_DAY - 1 ? "до финала " : "") + "осталось " + (hh ? hh + " ч." + (mm ? " " + mm + " мин." : "") : mm + " мин.");
+        cd.textContent = (frozen(s) ? "до финала " : "") + "осталось " + (hh ? hh + " ч." + (mm ? " " + mm + " мин." : "") : mm + " мин.");
       }
       else cd.textContent = "осталось " + Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
       cd.title = "До смены дня в полночь по Москве";
@@ -2044,9 +2070,10 @@
     pet.className = "attn" + (bs.pet.lock ? " done" : "");
     if (pet.textContent !== bs.pet.text) pet.textContent = bs.pet.text;
     pet.disabled = !!bs.pet.lock;
-    this.renderAch(!!(s.runaway || s.sulkDay === s.day || isFinal(s)));
+    this.renderAch(!!(s.runaway || (s.sulkDay === s.day && !frozen(s)) || isFinal(s)));
     this.showPopup();
 
+    if (frozen(s) && !s.runaway) s = calm(s); // показатели на 31-е до финала — без голода и скуки
     var h = hungerDay(s), l = lonelyDay(s), rows = [];
     var pill = function (t, tone) { return '<span class="pill ' + (tone || "") + '">' + esc(t) + "</span>"; };
     if (s.runaway) rows.push(["Состояние", pill("в бегах с " + dateOf(s, s.runaway.day), "bad"), ""]);
@@ -2091,8 +2118,9 @@
     // что сказать игроку; пустой список — всё хорошо
     lines: function (v, today) {
       var out = [], h = today - v.fedUntil, l = today - v.attnUntil;
+      if (today > LAST_DAY || (today === LAST_DAY && Date.now() >= FINAL_AT)) return []; // после финала напоминать не о чем
       if (v.runaway || h >= 3 || l >= 3) return [{ t: "Зверь сбежал. Приманите его свежим игровым постом.", tone: "bad", art: "runaway" }];
-      if (v.final || today > LAST_DAY) return [];
+      if (v.final || today >= LAST_DAY) return [];
       if (v.sick) {
         var same = v.day === today, need = [];
         if (!same || !v.sick.thought) need.push("мысль");
@@ -2190,7 +2218,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.4.3" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.5.0" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
