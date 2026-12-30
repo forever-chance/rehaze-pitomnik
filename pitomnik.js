@@ -29,6 +29,7 @@
   // С полуночи до 17:00 31-го прогресс заморожен на итогах 30-го: беглеца ещё можно приманить постом,
   // остальным кормить и развлекать не нужно, а игрушки из достижений работают без лимита.
   var FINAL_AT = +(window.PITOMNIK_FINAL_AT || Date.UTC(2026, 11, 31, 14, 0, 0));
+  var FREEZE_FROM = FINAL_AT - 17 * 3600000; // 31 декабря 00:00 по Москве
   // После старта дни считаются от 1 декабря у всех: поздний игрок начинает сразу с текущего дня.
   // Взять зверя можно до CLOSE_DAY декабря включительно.
   var CLOSE_DAY = 13;
@@ -279,7 +280,8 @@
   // в минутной отладке финал наступает сразу на 31-й день
   function finalOpen(s) { return s.cal !== "real" || Date.now() >= FINAL_AT; }
   function isFinal(s) { return s.day >= LAST_DAY && !s.runaway && finalOpen(s); }
-  function frozen(s) { return s.day >= LAST_DAY && !finalOpen(s); }
+  // заморозка только по часам: с полуночи 31-го до 17:00, даже если счётчик дней где-то убежал вперёд
+  function frozen(s) { return s.cal === "real" && s.day >= LAST_DAY && Date.now() >= FREEZE_FROM && Date.now() < FINAL_AT; }
   // Сообщение о финале — один раз, когда он наступил (в полночь или в 17:00 31-го)
   function finalLog(s) {
     if (s.finalLogged || s.day < LAST_DAY || !finalOpen(s)) return false;
@@ -381,7 +383,7 @@
         if (l >= 1 && s.day < LAST_DAY) log("Скучает без внимания " + l + "-й день из двух.", "warn");
       }
     }
-    if (s.day === LAST_DAY && !finalLog(s)) {
+    if (s.day === LAST_DAY && !finalLog(s) && frozen(s)) {
       if (s.runaway) say(s, "Последний день: зверь в бегах. До 17:00 его ещё можно приманить свежим игровым постом, иначе подарка не будет.", "bad");
       else say(s, "Последний день: прогресс заморожен до финала в 17:00. Игрушки сегодня без лимита.", "good");
     }
@@ -2218,7 +2220,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.5.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.5.1" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
