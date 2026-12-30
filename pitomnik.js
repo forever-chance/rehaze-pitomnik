@@ -25,11 +25,15 @@
   // в этот момент обнуляются: хозяин выбирает, оставить зверя или взять другого.
   var LAUNCH = +(window.PITOMNIK_LAUNCH || Date.UTC(2026, 10, 30, 21, 0, 0));
   var MINUTE_DAY_MS = 60000;
+  // Финал (зверь наряжается и приносит подарок) — 31 декабря в 17:00 по Москве, а не в полночь.
+  // До этого 31-е продолжает 30-й игровой день: кормить и гладить можно, голод и скука не наступают.
+  var FINAL_AT = +(window.PITOMNIK_FINAL_AT || Date.UTC(2026, 11, 31, 14, 0, 0));
+  function holdFinal(d) { return d >= LAST_DAY && Date.now() < FINAL_AT ? LAST_DAY - 1 : d; }
   // После старта дни считаются от 1 декабря у всех: поздний игрок начинает сразу с текущего дня.
   // Взять зверя можно до CLOSE_DAY декабря включительно.
   var CLOSE_DAY = 13;
   function launchDay() { return mskDayIndex(LAUNCH); }
-  function calDay() { return mskDayIndex(Date.now()) - launchDay() + 1; }
+  function calDay() { return holdFinal(mskDayIndex(Date.now()) - launchDay() + 1); }
   function adoptClosed(mode) { return mode === "days" && Date.now() >= LAUNCH && calDay() > CLOSE_DAY; }
   var MSK_OFFSET_MS = 3 * 3600000; // Москва: UTC+3 круглый год
   var CODES = { mys: "thought", zay: "claim", pst: "post", igr: "play" };
@@ -218,7 +222,7 @@
   /* ---------- Часы: минуты или сутки по МСК ---------- */
   function Clock(mode) { this.mode = mode; }
   Clock.prototype.day = function (s) {
-    if (this.mode === "days") return Math.min(LAST_DAY, mskDayIndex(Date.now()) - s.adoptDay + 1);
+    if (this.mode === "days") return holdFinal(Math.min(LAST_DAY, mskDayIndex(Date.now()) - s.adoptDay + 1));
     var elapsed = (s.pausedAt || Date.now()) - s.start;
     return Math.min(LAST_DAY, Math.floor(elapsed / MINUTE_DAY_MS) + 1);
   };
@@ -229,7 +233,11 @@
     return Math.floor((e % MINUTE_DAY_MS) / (MINUTE_DAY_MS / 4));
   };
   Clock.prototype.msLeft = function (s) {
-    if (this.mode === "days") { var now = Date.now(); return (mskDayIndex(now) + 1) * 86400000 - MSK_OFFSET_MS - now; }
+    if (this.mode === "days") {
+      var now = Date.now();
+      if (this.day(s) === LAST_DAY - 1 && now < FINAL_AT) return FINAL_AT - now; // последний день тянется до финала
+      return (mskDayIndex(now) + 1) * 86400000 - MSK_OFFSET_MS - now;
+    }
     var elapsed = (s.pausedAt || Date.now()) - s.start;
     return MINUTE_DAY_MS - (elapsed % MINUTE_DAY_MS);
   };
@@ -1994,7 +2002,8 @@
   };
   Widget.prototype.render = function () {
     var s = this.state(), P = PETS[s.pet], self = this;
-    this.$("date").innerHTML = esc(dateOf(s, s.day)) + (this.mode === "minutes" ? ' <span class="daynum">день ' + s.day + " из " + LAST_DAY + "</span>" : "");
+    var held = this.mode === "days" && s.day === LAST_DAY - 1 && mskDayIndex(Date.now()) > s.adoptDay + s.day - 1;
+    this.$("date").innerHTML = (held ? esc(dateOf(s, s.day + 1)) + ' <span class="daynum">финал в 17:00</span>' : esc(dateOf(s, s.day))) + (this.mode === "minutes" ? ' <span class="daynum">день ' + s.day + " из " + LAST_DAY + "</span>" : "");
     var cd = this.$("countdown");
     if (s.day >= LAST_DAY) cd.textContent = "Цикл закончился";
     else if (s.pausedAt) cd.textContent = "Пауза";
@@ -2002,7 +2011,7 @@
       var sec = Math.ceil(this.clock.msLeft(s) / 1000);
       if (this.mode === "days") {
         var min = Math.ceil(sec / 60), hh = Math.floor(min / 60), mm = min % 60;
-        cd.textContent = "осталось " + (hh ? hh + " ч." + (mm ? " " + mm + " мин." : "") : mm + " мин.");
+        cd.textContent = (s.day === LAST_DAY - 1 ? "до финала " : "") + "осталось " + (hh ? hh + " ч." + (mm ? " " + mm + " мин." : "") : mm + " мин.");
       }
       else cd.textContent = "осталось " + Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
       cd.title = "До смены дня в полночь по Москве";
@@ -2181,7 +2190,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.4.2" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.4.3" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
