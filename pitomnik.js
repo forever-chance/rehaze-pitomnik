@@ -808,7 +808,7 @@
     ".confirm img { width: 70%; aspect-ratio: 1; object-fit: contain; max-width: none; border: 0; }",
     ".col { display: flex; flex-direction: column; gap: 16px; }",
     ".card { background: #fffaf4; border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }",
-    ".feasting .recvcard, .feasting .statscard, .feasting .achcard, .feasting .logcard { display: none; }",
+    ".feasting .recvcard, .feasting [data-id=wardsCard], .feasting .statscard, .feasting .achcard, .feasting .logcard { display: none; }",
     ".feast h3, .feast-stats h3 { margin: 4px 0 0; font: 600 13px/1.3 var(--body); color: var(--ink); }",
     ".feast p { margin: 0; }",
     ".av-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }",
@@ -2130,14 +2130,43 @@
       line("Всего за месяц", posts + " " + plural(posts, "игровой пост", "игровых поста", "игровых постов") + " и " + strokes + " " + plural(strokes, "поглаживание", "поглаживания", "поглаживаний")) +
       "</dl>";
   }
+  // Личная статистика игрока на пиру
+  function personalStats(fp, others) {
+    var rows = (others || []).filter(function (p) { return p.state && typeof p.state === "object"; });
+    var selves = [fp.uid].concat(fp.alts);
+    var place = function (field) {
+      var mine = fp.cnt[field] || 0, all = rows.filter(function (p) { return String(p.user_id) !== fp.uid; }).map(function (p) { return (p.state.cnt && p.state.cnt[field]) || 0; });
+      if (!mine) return "";
+      return ", " + (all.filter(function (n) { return n > mine; }).length + 1) + " место из " + (all.length + 1);
+    };
+    var names = function (ids) { return ids.length ? ids.length + ": " + ids.map(function (id) { return esc(altLabel(id)); }).join(", ") : "нет"; };
+    var wards = rows.filter(function (p) { return (p.state.sitters || []).map(String).some(function (id) { return selves.indexOf(id) !== -1; }); })
+      .map(function (p) { return esc(String(p.name || "Игрок " + p.user_id)); });
+    var had = function (id) { return fp.ach.indexOf(id) !== -1; };
+    var posts = fp.cnt.posts || 0, strokes = fp.cnt.strokes || 0, n = fp.ach.length;
+    var line = function (k, v) { return '<div class="fs-row"><dt>' + k + "</dt><dd>" + v + "</dd></div>"; };
+    return "<h2>Твоя статистика</h2><dl class=\"fs\">" +
+      line("Достижения", n + " из " + ACH.length + (n >= ACH.length ? ", вся коллекция игрушек" : "")) +
+      (fp.eaten !== null ? line("Принесено в ссылкоприёмник", fp.eaten + " " + plural(fp.eaten, "сообщение", "сообщения", "сообщений")) : "") +
+      line("Игровые посты", posts + place("posts")) +
+      line("Поглаживания", strokes + place("strokes")) +
+      line("Несварение", had("doctor") ? (fp.sick ? "вылечили, но снова прихватило" : "было, вылечили") : fp.sick ? "так и не прошло" : "ни разу") +
+      line("Побеги", had("prodigal") ? (fp.runaway ? "возвращался, но снова сбежал" : "сбегал и вернулся") : fp.runaway ? "убежал в Лапландию" : "ни разу") +
+      line("Твинки", names(fp.alts)) +
+      line("Петситтеры", names(fp.sitters)) +
+      line("Подопечные", wards.length ? wards.length + ": " + wards.join(", ") : "нет") +
+      "</dl>";
+  }
   function plural(n, one, few, many) { var a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many; }
 
   // Чей зверь решает награду: свой, а у твинка — зверь основного профиля из общей таблицы
   Widget.prototype.feastPet = function () {
     var d = this.data, me = String(window.UserID);
-    if (d && d.s && d.pet) return { pet: d.pet, nick: d.s.nick, runaway: !!d.s.runaway, ach: d.s.ach || [], cnt: d.s.cnt || {} };
+    if (d && d.s && d.pet) return { pet: d.pet, nick: d.s.nick, runaway: !!d.s.runaway, sick: !!d.s.sick, ach: d.s.ach || [], cnt: d.s.cnt || {},
+      eaten: (d.s.eaten || []).length, alts: (d.alts || []).map(String), sitters: (d.sitters || []).map(String), uid: me };
     var row = (this.others || []).filter(function (p) { return p.state && (p.state.alts || []).map(String).indexOf(me) !== -1; })[0];
-    return row ? { pet: row.pet, nick: row.state.nick, runaway: !!row.state.runaway, ach: row.state.ach || [], cnt: row.state.cnt || {} } : null;
+    return row ? { pet: row.pet, nick: row.state.nick, runaway: !!row.state.runaway, sick: !!row.state.sick, ach: row.state.ach || [], cnt: row.state.cnt || {},
+      eaten: null, alts: (row.state.alts || []).map(String), sitters: (row.state.sitters || []).map(String), uid: String(row.user_id) } : null;
   };
   // На пиру: достижения и журнал прячутся, на широком экране зверь и «Другие звери» уходят в левую колонку,
   // подарки остаются в центре. Переставляем готовые узлы, поэтому вызывать можно сколько угодно раз.
@@ -2164,7 +2193,11 @@
     if (!on) return;
     this.feastLayout();
     var fp = this.feastPet(), rw = rewardFor(window.UserLogin);
-    var sig = JSON.stringify([fp, rw, this.iconKey, this.avatarPick, this.others ? this.others.length : -1]);
+    if (fp && !this.feastNames && (fp.alts.length || fp.sitters.length)) {
+      this.feastNames = true;
+      loadAltNames(fp.alts.concat(fp.sitters)).then(function () { self.feastSig = null; self.renderFeast(); });
+    }
+    var sig = JSON.stringify([fp, fp ? fp.alts.concat(fp.sitters).map(altLabel) : 0, rw, this.iconKey, this.avatarPick, this.others ? this.others.length : -1]);
     if (sig === this.feastSig) return;
     this.feastSig = sig;
     try { localStorage.setItem("pitomnik_feast_seen_" + (window.UserID || 0), "1"); } catch (e) { /* ок */ }
@@ -2192,11 +2225,7 @@
       html += '<h3>Иконка с твоим зверем</h3><div class="ic-row"><img class="ic" src="' + iconUrl(fp.pet, key) + '" alt="" width="60" height="60">' +
         '<div class="ic-acts"><button type="button" data-id="iconRoll">Перемешать картинку</button>' +
         '<a href="' + iconUrl(fp.pet, key) + '" target="_blank" rel="noopener">открыть 60×60</a></div></div>';
-      achHtml = '<h2>Твои достижения <span class="count">(' + fp.ach.length + " из " + ACH.length + ')</span></h2><ol class="achlist">' + ACH.map(function (a) {
-        var has = fp.ach.indexOf(a.id) !== -1, t = toyOf(fp.pet, a.id);
-        var prog = has ? "есть" : a.goal ? Math.min(fp.cnt[a.c] || 0, a.goal) + " из " + a.goal : "";
-        return '<li class="' + (has ? "got" : "") + '">' + toyIcon(fp.pet, a.id) + "<span><b>" + esc(a.name) + "</b>" + esc(a.what) + ". Игрушка: " + esc(t.name) + '</span><span class="prog">' + prog + "</span></li>";
-      }).join("") + "</ol>";
+      achHtml = personalStats(fp, this.others);
     }
     card.innerHTML = html;
     watchArt(card);
@@ -2415,7 +2444,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.6" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.7" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
