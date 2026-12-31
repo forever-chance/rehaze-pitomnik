@@ -2161,7 +2161,7 @@
     } else {
       html += "<h2>Пир в питомнике!</h2><p>Звери выросли и разнесли подарки.</p>";
     }
-    if (rw) {
+    if (rw && !(fp && fp.runaway)) { // сбежавшим аватарки не положены, только открытка и иконка
       var cur = this.avatarPick || 0;
       html += '<h3>Аватарки для ' + esc(rw.name) + '</h3><div class="av-row">' + REWARD_FILES.map(function (f, i) {
         return '<button type="button" class="av' + (i === cur ? " on" : "") + '" data-av="' + i + '" title="' + esc(f[1]) + '"><img src="' + BASE + "rewards/" + rw.num + "/" + f[0] + '" alt="' + esc(f[1]) + '"></button>';
@@ -2302,7 +2302,7 @@
         var rw = rewardFor(window.UserLogin), url = (v && v.url) || window.PITOMNIK_TOPIC_URL;
         if (seen || (!v && !rw) || !url) return;
         var fv = { pet: v && PETS[v.pet] ? v.pet : "cat", nick: v ? v.nick : "", url: url, feast: true };
-        this.show(fv, [{ t: v && v.runaway ? "Зверь так и не вернулся, но прислал тебе открытку. А ещё в питомнике раздают подарки." : "Звери выросли, нарядились и принесли подарки. Загляни за своей наградой!", tone: "good", art: v && v.runaway ? "runaway" : "final" }], calDay());
+        this.show(fv, [{ t: v && v.runaway ? "Зверь так и не вернулся, но прислал тебе открытку из Лапландии. Загляни!" : "Звери выросли, нарядились и принесли подарки. Загляни за своей наградой!", tone: "good", art: v && v.runaway ? "runaway" : "final" }], calDay());
         return;
       }
       if (!v || !PETS[v.pet]) return;
@@ -2386,7 +2386,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.0" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.1" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
