@@ -662,7 +662,8 @@
   function calm(s) { var c = Object.assign({}, s); c.calm = true; c.sick = null; c.sulkDay = null; c.fedUntil = Math.max(s.fedUntil, s.day); c.attnUntil = Math.max(s.attnUntil, s.day); return c; }
   function view(s, slot) {
     var P = PETS[s.pet];
-    if (isFinal(s)) return { key: "final", text: "Вырос, нарядился и принёс подарок. Здесь будет сообщение с подарком." };
+    if (isFinal(s)) return { key: "final", text: "Вырос, нарядился и принёс подарок." };
+    if (s.runaway && s.day >= LAST_DAY && finalOpen(s)) return { key: "runaway", fb: "sulk", text: "Так и не вернулся домой: убежал в Лапландию." };
     if (s.runaway) return frozen(s)
       ? { key: "runaway", fb: "sulk", text: "В бегах с " + dateOf(s, s.runaway.day) + ". До 17:00 ещё можно приманить свежим игровым постом.", note: "Иначе подарка не будет" }
       : { key: "runaway", fb: "sulk", text: "В бегах с " + dateOf(s, s.runaway.day) + ". Приманить можно только игровым постом.", note: RUN_NOTE[s.runaway.why] || RUN_NOTE.both };
@@ -807,6 +808,24 @@
     ".confirm img { width: 70%; aspect-ratio: 1; object-fit: contain; max-width: none; border: 0; }",
     ".col { display: flex; flex-direction: column; gap: 16px; }",
     ".card { background: #fffaf4; border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }",
+    ".feasting .recvcard { display: none; }",
+    ".feast h3, .feast-stats h3 { margin: 4px 0 0; font: 600 13px/1.3 var(--body); color: var(--ink); }",
+    ".feast p { margin: 0; }",
+    ".av-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }",
+    ".av { padding: 0; border: 2px solid transparent; border-radius: 10px; background: none; cursor: pointer; line-height: 0; overflow: hidden; }",
+    ".av img { width: 100%; aspect-ratio: 1; display: block; border-radius: 8px; } .av.on { border-color: var(--food); } .av:hover:not(.on) { border-color: var(--line); }",
+    ".av-big { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; } .av-big img { width: 180px; height: 180px; border-radius: 10px; box-shadow: 0 6px 18px rgba(43,30,37,.18); }",
+    ".av-big figcaption { font-size: 12px; color: var(--muted); } .feast a { color: var(--pine); }",
+    ".ic-row { display: flex; align-items: center; gap: 12px; } .ic { width: 60px; height: 60px; border-radius: 10px; background: var(--stage); border: 1px solid var(--line); }",
+    ".ic-acts { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; } .ic-acts button { font-size: 13px; }",
+    ".postcard { position: relative; display: grid; grid-template-columns: 42% 1fr; gap: 12px; padding: 12px; border-radius: 6px; background: #fbf4e8; border: 1px dashed #c9b59c; box-shadow: 0 6px 18px rgba(43,30,37,.12); transform: rotate(-1deg); }",
+    ".pc-photo { background: #fff; padding: 6px 6px 18px; box-shadow: 0 2px 8px rgba(43,30,37,.18); transform: rotate(-3deg); align-self: start; } .pc-photo img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--stage); display: block; }",
+    ".pc-text { position: relative; font: italic 13px/1.45 Georgia, serif; color: #4a3640; padding-top: 46px; } .pc-text p { margin: 0 0 6px; } .pc-sign { text-align: right; }",
+    ".pc-stamp { position: absolute; top: -4px; right: -2px; width: 36px; height: 42px; display: flex; align-items: center; justify-content: center; font-size: 22px; background: #fff; border: 2px dotted #c9b59c; transform: rotate(6deg); font-style: normal; }",
+    ".fs-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }",
+    ".fs-bars li { display: grid; grid-template-columns: 28px minmax(0, 9em) 1fr 2em; align-items: center; gap: 6px; font-size: 12.5px; }",
+    ".fs-bars img { width: 28px; height: 28px; } .fs-bars i { height: 8px; border-radius: 4px; background: var(--attn); width: var(--w); min-width: 2px; } .fs-bars b { text-align: right; font-weight: 600; }",
+    ".fs { margin: 0; display: flex; flex-direction: column; gap: 6px; } .fs-row { display: grid; gap: 1px; } .fs dt { font-size: 12px; color: var(--muted); } .fs dd { margin: 0; font-size: 13px; }",
     ".when { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: baseline; gap: 8px; }",
     ".when .date { min-width: 0; } .when .clock { flex: none; white-space: nowrap; }",
     ".daynum { font: 400 13px var(--body); color: var(--muted); margin-left: 4px; white-space: nowrap; }",
@@ -1145,7 +1164,7 @@
       '<div class="preview" data-id="preview" hidden><span data-id="previewText"></span><button type="button" data-id="previewClose">Вернуться к игре</button></div>' +
       "</section>";
     var stats = '<section class="card" data-id="statsCard"><h2>Показатели</h2><dl class="stats" data-id="stats"></dl></section>';
-    var recv = '<section class="card"><h2>Ссылкоприемник</h2><form data-id="recv" class="col" style="gap:10px">' +
+    var recv = '<section class="card recvcard"><h2>Ссылкоприемник</h2><form data-id="recv" class="col" style="gap:10px">' +
       (debug
         ? '<label>Текст вместо ссылки<textarea data-id="text" placeholder="Любой текст с меткой внутри, например: фываMYSолдж"></textarea></label>' +
           '<div class="row"><span class="legend">Примеры:</span>' +
@@ -1193,6 +1212,8 @@
       '<div class="avail"><span class="lbl">Доступно:</span><span class="toys" data-id="toys"></span></div>' +
       '<ol class="achlist" data-id="achList" hidden></ol></section>';
     var back = '<button type="button" class="hop back" data-id="toMain">← К зверю</button>';
+    var feast = '<section class="card feast" data-id="feastCard" hidden></section>';
+    var fstats = '<section class="card side feast-stats" data-id="feastStats" hidden></section>';
     var log = '<section class="card"><details data-id="logCut"><summary>Журнал</summary><ol class="log" data-id="log" style="margin-top:10px"></ol></details></section>';
     var others = '<section class="card side" data-id="othersCard" hidden><details data-id="othersCut"><summary>Другие звери <span class="count" data-id="othersCount"></span></summary><div data-id="others"></div></details></section>';
     var extras = (debug ? '<section class="card"><details><summary>Все картинки зверя</summary><div class="gallery" data-id="gallery"></div></details></section>' +
@@ -1206,10 +1227,10 @@
       (debug ? "<li>Время идёт и при закрытой странице: вернёшься через десять минут, пройдёт десять дней.</li>" : "<li>Первый день — день, когда зверь заведён, даты в тесте настоящие, а не декабрьские.</li><li>Ссылка проверяется через API форума: автор, раздел и дата поста по Москве.</li>") +
       "<li>Прогресс хранится в личном хранилище форума: у каждого игрока свой, виден с любого устройства.</li>" +
       "</ul></details></section>" : "");
-    var cols = lay === "c" ? [[ach, log], [header, stage, stats, recv, ctl], [others, extras]]
-      : lay === "3" ? [[header, stage, stats], [recv, ctl], [ach, log, others, extras]]
-      : lay === "2" ? [[header, stage, stats, recv, ctl], [ach, log, others, extras]]
-      : [[header, stage, stats, recv, ctl], [back, ach, others, log, extras]];
+    var cols = lay === "c" ? [[ach, log], [header, stage, feast, stats, recv, ctl], [fstats, others, extras]]
+      : lay === "3" ? [[header, stage, feast, stats], [recv, ctl], [fstats, ach, log, others, extras]]
+      : lay === "2" ? [[header, stage, feast, stats, recv, ctl], [fstats, ach, log, others, extras]]
+      : [[header, stage, feast, stats, recv, ctl], [back, fstats, ach, others, log, extras]];
     return '<div class="wrap lay-' + (lay || 1) + '" lang="ru"><div class="cols" data-id="cols">' +
       cols.map(function (c, i) { return '<div class="colx" data-col="' + i + '">' + c.join("") + "</div>"; }).join("") + "</div>" +
       '<div class="pop" data-id="pop" hidden></div></div>';
@@ -2029,6 +2050,142 @@
       b.addEventListener("click", function () { self.preview = self.preview === b.dataset.key ? null : b.dataset.key; self.render(); });
     });
   };
+
+  /* ---------- Пир: награды после финала ---------- */
+  // Аватарки от администрации: rewards/<номер>/<файл>, по нику персонажа на форуме
+  var REWARD_NAMES = {"01": "Alan Farmer", "02": "Amalia Hoffmann", "03": "Amara Bachelier", "04": "Ben Korban", "05": "Caspian Churcill", "06": "Christopher Mun", "07": "Emma Clark", "08": "Hayley Nolan", "09": "Josephine Sotomayor", "10": "June Leary", "11": "Kraven Morigan", "12": "Lee Ayen", "13": "Lorenzo Bachelier", "14": "Lucifer Cowie", "15": "Nickolas Mun", "16": "Petra Mathews", "17": "Rae Valdes", "18": "Rowan Fleming", "19": "Shane Smith", "20": "Wren Cipher", "21": "Zeke Evans"};
+  var REWARD_FILES = [["01-Red-Hours.png", "Red Hours"], ["02-Bleu-nuit.png", "Bleu nuit"], ["03-Deja-vu.png", "Déjà vu"], ["04-Adieu.png", "Adieu"]];
+  // Иконки 60×60 со зверем: icons/<зверь>/<картинка>.png
+  var ICONS = {"cat": ["final", "normal", "idle1", "idle2", "idle3", "petted", "playing", "full", "quirk", "toy_first", "toy_week", "toy_buffet", "toy_strokes", "toy_horn", "toy_dopamine", "toy_doctor", "toy_prodigal"], "fox": ["final", "normal", "idle1", "idle2", "idle3", "petted", "playing", "full", "quirk", "toy_first", "toy_week", "toy_buffet", "toy_strokes", "toy_horn", "toy_dopamine", "toy_doctor", "toy_prodigal"], "goose": ["final", "normal", "idle1", "idle2", "idle3", "petted", "playing", "full", "quirk", "toy_first", "toy_week", "toy_buffet", "toy_strokes", "toy_horn", "toy_dopamine", "toy_doctor", "toy_prodigal"], "haber": ["final", "normal", "idle1", "idle2", "idle3", "petted", "playing", "full", "quirk", "toy_first", "toy_week", "toy_buffet", "toy_strokes", "toy_horn", "toy_dopamine", "toy_doctor", "toy_prodigal"], "pig": ["final", "normal", "idle1", "idle2", "idle3", "petted", "playing", "full", "quirk", "toy_first", "toy_week", "toy_buffet", "toy_strokes", "toy_horn", "toy_dopamine", "toy_doctor", "toy_prodigal"], "yeti": ["final", "normal", "idle1", "idle2", "idle3", "petted", "playing", "full", "quirk", "toy_first", "toy_week", "toy_buffet", "toy_strokes", "toy_horn", "toy_dopamine", "toy_doctor", "toy_prodigal"]};
+  function feastOn(mode) { return mode === "days" && Date.now() >= FINAL_AT; }
+  function normName(x) { return String(x || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9]+/g, " ").trim(); }
+  function lev(a, b) {
+    var m = a.length, n = b.length, d = [], i, j;
+    for (i = 0; i <= m; i++) d[i] = [i];
+    for (j = 0; j <= n; j++) d[0][j] = j;
+    for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[m][n];
+  }
+  // номер набора аватарок для ника; опечатки в одну-две буквы прощаем
+  function rewardFor(login) {
+    var me = normName(login), best = null, bestD = 3;
+    if (!me) return null;
+    Object.keys(REWARD_NAMES).forEach(function (num) {
+      var d = lev(me, normName(REWARD_NAMES[num]));
+      if (d < bestD) { bestD = d; best = num; }
+    });
+    return best ? { num: best, name: REWARD_NAMES[best] } : null;
+  }
+  function iconUrl(pet, key) { return BASE + "icons/" + pet + "/" + key + ".png"; }
+  var POSTCARD = [
+    "Привет из Лапландии! Снега тут по уши, оленей много, а постов совсем нет. Не грусти, я тебя помню.",
+    "Пишу из Лапландии. Санта кормит хорошо, но гладит хуже, чем ты. Может, ещё увидимся следующей зимой.",
+    "Лапландия — это как питомник, только без ссылкоприемника. Скучаю по нашим вечерам. Целую в нос."
+  ];
+  function pick(arr, seed) { var h = 0; String(seed).split("").forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return arr[h % arr.length]; }
+
+  // Статистика по общей таблице
+  function feastStats(pets) {
+    var rows = (pets || []).filter(function (p) { return PETS[p.pet] && p.state && typeof p.state === "object"; });
+    if (!rows.length) return "";
+    var byPet = {}, full = [], close = [], ran = 0, back = 0, away = 0, sick = 0, cured = 0, posts = 0, strokes = 0, achCount = {};
+    var top = function (field) {
+      return rows.map(function (p) { return { name: String(p.name || "Игрок " + p.user_id), n: (p.state.cnt && p.state.cnt[field]) || 0 }; })
+        .filter(function (x) { return x.n > 0; }).sort(function (a, b) { return b.n - a.n; });
+    };
+    rows.forEach(function (p) {
+      var st = p.state, ach = st.ach || [], nm = String(p.name || "Игрок " + p.user_id);
+      byPet[p.pet] = (byPet[p.pet] || 0) + 1;
+      if (ach.length >= ACH.length) full.push(nm); else if (ach.length === ACH.length - 1) close.push(nm);
+      ach.forEach(function (a) { achCount[a] = (achCount[a] || 0) + 1; });
+      var returned = ach.indexOf("prodigal") !== -1;
+      if (st.runaway || returned) ran++;
+      if (returned) back++;
+      if (st.runaway) away++;
+      var wasCured = ach.indexOf("doctor") !== -1;
+      if (st.sick || wasCured) sick++;
+      if (wasCured) cured++;
+      posts += (st.cnt && st.cnt.posts) || 0; strokes += (st.cnt && st.cnt.strokes) || 0;
+    });
+    var kinds = Object.keys(PETS).map(function (k) { return { k: k, n: byPet[k] || 0 }; }).sort(function (a, b) { return b.n - a.n; });
+    var maxN = kinds[0].n || 1;
+    var bars = kinds.map(function (x) {
+      return '<li><img src="' + iconUrl(x.k, "normal") + '" alt=""><span>' + esc(PETS[x.k].name) + '</span><i style="--w:' + Math.round(100 * x.n / maxN) + '%"></i><b>' + x.n + "</b></li>";
+    }).join("");
+    var writers = top("posts"), petters = top("strokes");
+    var rare = ACH.slice().sort(function (a, b) { return (achCount[a.id] || 0) - (achCount[b.id] || 0); })[0];
+    var who = function (list) { return list.length ? list.map(esc).join(", ") : "никто"; };
+    var line = function (t, v) { return '<div class="fs-row"><dt>' + t + "</dt><dd>" + v + "</dd></div>"; };
+    return '<h2>Итоги питомника</h2><p class="legend">' + rows.length + " " + plural(rows.length, "зверь", "зверя", "зверей") + " в общей таблице.</p>" +
+      '<h3>Каких зверей брали</h3><ul class="fs-bars">' + bars + "</ul>" +
+      '<dl class="fs">' +
+      line("Вся коллекция", who(full)) +
+      line("Были близко, 7 из 8", who(close)) +
+      line("Побеги", ran + " " + plural(ran, "зверь сбегал", "зверя сбегали", "зверей сбегали") + " хотя бы раз, " + back + " " + plural(back, "вернулся", "вернулись", "вернулись") + " домой" + (away ? ", " + away + " " + plural(away, "остался", "остались", "остались") + " в Лапландии" : "")) +
+      line("Несварение", sick + " " + plural(sick, "зверь болел", "зверя болели", "зверей болели") + (cured ? ", " + cured + " " + plural(cured, "вылечен", "вылечены", "вылечены") : "")) +
+      line("Главный постописец", writers.length ? esc(writers[0].name) + " — " + writers[0].n + " " + plural(writers[0].n, "игровой пост", "игровых поста", "игровых постов") : "—") +
+      line("Главный гладильщик", petters.length ? esc(petters[0].name) + " — " + petters[0].n + " " + plural(petters[0].n, "поглаживание", "поглаживания", "поглаживаний") : "—") +
+      line("Самое редкое достижение", esc(rare.name) + " — " + (achCount[rare.id] || 0) + " из " + rows.length) +
+      line("Всего за месяц", posts + " " + plural(posts, "игровой пост", "игровых поста", "игровых постов") + " и " + strokes + " " + plural(strokes, "поглаживание", "поглаживания", "поглаживаний")) +
+      "</dl>";
+  }
+  function plural(n, one, few, many) { var a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many; }
+
+  // Чей зверь решает награду: свой, а у твинка — зверь основного профиля из общей таблицы
+  Widget.prototype.feastPet = function () {
+    var d = this.data, me = String(window.UserID);
+    if (d && d.s && d.pet) return { pet: d.pet, nick: d.s.nick, runaway: !!d.s.runaway };
+    var row = (this.others || []).filter(function (p) { return p.state && (p.state.alts || []).map(String).indexOf(me) !== -1; })[0];
+    return row ? { pet: row.pet, nick: row.state.nick, runaway: !!row.state.runaway } : null;
+  };
+  Widget.prototype.renderFeast = function () {
+    var card = this.$("feastCard"), stat = this.$("feastStats"), self = this;
+    if (!card) return;
+    var on = feastOn(this.mode);
+    card.hidden = !on; if (stat) stat.hidden = !on;
+    this.box.classList.toggle("feasting", on);
+    if (!on) return;
+    var fp = this.feastPet(), rw = rewardFor(window.UserLogin);
+    var sig = JSON.stringify([fp, rw, this.iconKey, this.avatarPick, this.others ? this.others.length : -1]);
+    if (sig === this.feastSig) return;
+    this.feastSig = sig;
+    try { localStorage.setItem("pitomnik_feast_seen_" + (window.UserID || 0), "1"); } catch (e) { /* ок */ }
+    var html = "";
+    if (fp && fp.runaway) {
+      var photo = this.iconKey || pick(ICONS[fp.pet].filter(function (k) { return k !== "final"; }), window.UserID + fp.pet);
+      html += '<h2>Увы, зверь сбежал…</h2><p>…но прислал тебе открытку из Лапландии со своим фото!</p>' +
+        '<div class="postcard"><div class="pc-photo"><img src="' + sprite(fp.pet, photo === "full" ? "playing" : photo) + '" alt=""></div>' +
+        '<div class="pc-text"><p>' + esc(pick(POSTCARD, window.UserID)) + "</p><p class=\"pc-sign\">Твой " + esc(petTitle(fp.pet, fp.nick)) + '</p><span class="pc-stamp" aria-hidden="true">🦌</span></div></div>';
+    } else if (fp) {
+      html += "<h2>Пир в питомнике!</h2><p>" + esc(petTitle(fp.pet, fp.nick)) + " вырос, нарядился и принёс тебе подарок.</p>";
+    } else {
+      html += "<h2>Пир в питомнике!</h2><p>Звери выросли и разнесли подарки.</p>";
+    }
+    if (rw) {
+      var cur = this.avatarPick || 0;
+      html += '<h3>Аватарки для ' + esc(rw.name) + '</h3><div class="av-row">' + REWARD_FILES.map(function (f, i) {
+        return '<button type="button" class="av' + (i === cur ? " on" : "") + '" data-av="' + i + '" title="' + esc(f[1]) + '"><img src="' + BASE + "rewards/" + rw.num + "/" + f[0] + '" alt="' + esc(f[1]) + '"></button>';
+      }).join("") + "</div>" +
+        '<figure class="av-big"><img src="' + BASE + "rewards/" + rw.num + "/" + REWARD_FILES[cur][0] + '" alt="' + esc(REWARD_FILES[cur][1]) + '" width="180" height="180">' +
+        '<figcaption>' + esc(REWARD_FILES[cur][1]) + ' · 180×180 · <a href="' + BASE + "rewards/" + rw.num + "/" + REWARD_FILES[cur][0] + '" target="_blank" rel="noopener">открыть картинку</a></figcaption></figure>';
+    }
+    if (fp) {
+      var key = this.iconKey || (fp.runaway ? "normal" : "final");
+      html += '<h3>Иконка с твоим зверем</h3><div class="ic-row"><img class="ic" src="' + iconUrl(fp.pet, key) + '" alt="" width="60" height="60">' +
+        '<div class="ic-acts"><button type="button" data-id="iconRoll">Другая картинка</button>' +
+        '<a href="' + iconUrl(fp.pet, key) + '" target="_blank" rel="noopener">открыть 60×60</a></div></div>';
+    }
+    card.innerHTML = html;
+    card.querySelectorAll("[data-av]").forEach(function (b) {
+      b.addEventListener("click", function () { self.avatarPick = +b.getAttribute("data-av"); self.renderFeast(); });
+    });
+    var roll = card.querySelector('[data-id="iconRoll"]');
+    if (roll) roll.addEventListener("click", function () {
+      var keys = ICONS[fp.pet].filter(function (k) { return k !== (self.iconKey || (fp.runaway ? "normal" : "final")); });
+      self.iconKey = keys[Math.floor(Math.random() * keys.length)]; self.renderFeast();
+    });
+    if (stat) stat.innerHTML = this.others === undefined ? '<h2>Итоги питомника</h2><p class="legend">Загружаю…</p>' : (feastStats(this.others) || '<h2>Итоги питомника</h2><p class="legend">Общая таблица не ответила.</p>');
+  };
   Widget.prototype.render = function () {
     var s = this.state(), P = PETS[s.pet], self = this;
     this.$("date").innerHTML = esc(dateOf(s, s.day)) + (frozen(s) ? ' <span class="daynum">финал в 17:00</span>' : "") + (this.mode === "minutes" ? ' <span class="daynum">день ' + s.day + " из " + LAST_DAY + "</span>" : "");
@@ -2073,6 +2230,7 @@
     if (pet.textContent !== bs.pet.text) pet.textContent = bs.pet.text;
     pet.disabled = !!bs.pet.lock;
     this.renderAch(!!(s.runaway || (s.sulkDay === s.day && !frozen(s)) || isFinal(s)));
+    this.renderFeast();
     this.showPopup();
 
     if (frozen(s) && !s.runaway) s = calm(s); // показатели на 31-е до финала — без голода и скуки
@@ -2139,6 +2297,14 @@
     run: function () {
       if (!Store.onForum() || Date.now() < LAUNCH || document.querySelector(".pitomnik-host, [data-pitomnik]")) return;
       var self = this, v = this.get(this.key());
+      if (feastOn("days")) {
+        var seen = false; try { seen = !!localStorage.getItem("pitomnik_feast_seen_" + (window.UserID || 0)); } catch (e) { /* ок */ }
+        var rw = rewardFor(window.UserLogin), url = (v && v.url) || window.PITOMNIK_TOPIC_URL;
+        if (seen || (!v && !rw) || !url) return;
+        var fv = { pet: v && PETS[v.pet] ? v.pet : "cat", nick: v ? v.nick : "", url: url, feast: true };
+        this.show(fv, [{ t: v && v.runaway ? "Зверь так и не вернулся, но прислал тебе открытку. А ещё в питомнике раздают подарки." : "Звери выросли, нарядились и принесли подарки. Загляни за своей наградой!", tone: "good", art: v && v.runaway ? "runaway" : "final" }], calDay());
+        return;
+      }
       if (!v || !PETS[v.pet]) return;
       var today = calDay(), hide = this.get(this.hideKey());
       if (hide && hide.day === today) return;
@@ -2169,7 +2335,7 @@
         " img { width: 56px; height: 56px; object-fit: contain; border-radius: 10px; background: #f6ede2; }" +
         " b { display: block; font: 600 14px/1.3 Unbounded, Inter, system-ui, sans-serif; padding-right: 18px; margin-bottom: 4px; }" +
         " p { margin: 0 0 6px; } .bad, .warn { padding: 6px 9px; border-radius: 9px; border: 1px solid; }" +
-        " .bad { background: #f6dade; border-color: #ecc3ca; color: #a3283a; } .warn { background: #f6e5c8; border-color: #ead1a6; color: #9a5f0f; }" +
+        " .good { padding: 6px 9px; border-radius: 9px; border: 1px solid #c8e0cf; background: #e3f1e7; color: #2f6b4a; } .bad { background: #f6dade; border-color: #ecc3ca; color: #a3283a; } .warn { background: #f6e5c8; border-color: #ead1a6; color: #9a5f0f; }" +
         " .note { margin: 2px 0 0; font-size: 12px; line-height: 1.35; color: #7d6b71; }" +
         " a { display: inline-block; margin-top: 10px; padding: 6px 14px; border-radius: 999px; background: #3a7a4f; color: #fff; font-weight: 600; text-decoration: none; }" +
         " a:hover, a:focus-visible { background: #2f6b4a; outline: none; box-shadow: 0 0 0 3px rgba(58,122,79,.25); }" +
@@ -2177,10 +2343,10 @@
         " button:hover { background: #f3e8dc; color: #2b1e25; }" +
         " @media (prefers-reduced-motion: no-preference) { .card { animation: in .25s ease-out; } @keyframes in { from { transform: translateY(12px); opacity: 0; } } }" +
         "</style>" +
-        '<div class="card" role="status"><img alt="" src="' + sprite(v.pet, worst.art) + '"><div><b>' + esc(petTitle(v.pet, v.nick)) + "</b>" +
+        '<div class="card" role="status"><img alt="" src="' + sprite(v.pet, worst.art) + '"><div><b>' + (v.feast ? "Пир в питомнике!" : esc(petTitle(v.pet, v.nick))) + "</b>" +
         lines.map(function (x) { return '<p class="' + x.tone + '">' + esc(x.t) + "</p>"; }).join("") +
         (lines.some(function (x) { return x.tone === "bad" && x.art !== "sick"; }) ? '<p class="note">Нет своих постов? Подойдут ссылки на сообщения твинков и игрока-помощника. А если вас не будет, назначьте петситтера: это делается в ссылкоприемнике.</p>' : "") +
-        (v.url ? '<a href="' + esc(v.url) + '">К зверю →</a>' : "") +
+        (v.url ? '<a href="' + esc(v.url) + '">' + (v.feast ? "За наградой →" : "К зверю →") + "</a>" : "") +
         '</div><button type="button" aria-label="Скрыть до завтра" title="Скрыть до завтра">×</button></div>';
       root.querySelector("img").addEventListener("error", function () { this.src = sprite(v.pet, "normal"); }, { once: true });
       root.querySelector("button").addEventListener("click", function () {
@@ -2220,7 +2386,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.5.1" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.0" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
