@@ -808,7 +808,7 @@
     ".confirm img { width: 70%; aspect-ratio: 1; object-fit: contain; max-width: none; border: 0; }",
     ".col { display: flex; flex-direction: column; gap: 16px; }",
     ".card { background: #fffaf4; border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }",
-    ".feasting .recvcard, .feasting .statscard { display: none; }",
+    ".feasting .recvcard, .feasting .statscard, .feasting .achcard, .feasting .logcard { display: none; }",
     ".feast h3, .feast-stats h3 { margin: 4px 0 0; font: 600 13px/1.3 var(--body); color: var(--ink); }",
     ".feast p { margin: 0; }",
     ".av-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }",
@@ -1214,7 +1214,7 @@
     var back = '<button type="button" class="hop back" data-id="toMain">← К зверю</button>';
     var feast = '<section class="card feast" data-id="feastCard" hidden></section>';
     var fstats = '<section class="card side feast-stats" data-id="feastStats" hidden></section>';
-    var log = '<section class="card"><details data-id="logCut"><summary>Журнал</summary><ol class="log" data-id="log" style="margin-top:10px"></ol></details></section>';
+    var log = '<section class="card logcard"><details data-id="logCut"><summary>Журнал</summary><ol class="log" data-id="log" style="margin-top:10px"></ol></details></section>';
     var others = '<section class="card side" data-id="othersCard" hidden><details data-id="othersCut"><summary>Другие звери <span class="count" data-id="othersCount"></span></summary><div data-id="others"></div></details></section>';
     var extras = (debug ? '<section class="card"><details><summary>Все картинки зверя</summary><div class="gallery" data-id="gallery"></div></details></section>' +
       '<section class="card"><details><summary>Что в тесте додумано</summary><ul class="notes">' +
@@ -2138,6 +2138,19 @@
     var row = (this.others || []).filter(function (p) { return p.state && (p.state.alts || []).map(String).indexOf(me) !== -1; })[0];
     return row ? { pet: row.pet, nick: row.state.nick, runaway: !!row.state.runaway } : null;
   };
+  // На пиру: достижения и журнал прячутся, на широком экране зверь уходит в левую колонку,
+  // подарки остаются в центре. Переставляем готовые узлы, поэтому вызывать можно сколько угодно раз.
+  Widget.prototype.feastLayout = function () {
+    var wrap = this.box.querySelector(".wrap"), cols = this.box.querySelectorAll(".colx");
+    var head = this.box.querySelector(".namehead"), stage = this.box.querySelector('[data-tour="stage"]'), card = this.$("feastCard");
+    if (!wrap || !head || !stage || !card) return;
+    if (wrap.classList.contains("lay-c") && cols[0] && head.parentNode !== cols[0]) {
+      cols[0].insertBefore(stage, cols[0].firstChild); cols[0].insertBefore(head, stage);
+    } else if (wrap.classList.contains("lay-3") && cols[1] && card.parentNode !== cols[1]) {
+      cols[1].insertBefore(card, cols[1].firstChild);
+    }
+    var hop = this.$("toSide"); if (hop) hop.textContent = "Итоги →";
+  };
   Widget.prototype.renderFeast = function () {
     var card = this.$("feastCard"), stat = this.$("feastStats"), self = this;
     if (!card) return;
@@ -2145,6 +2158,7 @@
     card.hidden = !on; if (stat) stat.hidden = !on;
     this.box.classList.toggle("feasting", on);
     if (!on) return;
+    this.feastLayout();
     var fp = this.feastPet(), rw = rewardFor(window.UserLogin);
     var sig = JSON.stringify([fp, rw, this.iconKey, this.avatarPick, this.others ? this.others.length : -1]);
     if (sig === this.feastSig) return;
@@ -2386,7 +2400,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.2" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.3" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
