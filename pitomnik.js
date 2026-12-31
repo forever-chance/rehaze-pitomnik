@@ -2135,9 +2135,9 @@
   // Чей зверь решает награду: свой, а у твинка — зверь основного профиля из общей таблицы
   Widget.prototype.feastPet = function () {
     var d = this.data, me = String(window.UserID);
-    if (d && d.s && d.pet) return { pet: d.pet, nick: d.s.nick, runaway: !!d.s.runaway };
+    if (d && d.s && d.pet) return { pet: d.pet, nick: d.s.nick, runaway: !!d.s.runaway, ach: d.s.ach || [], cnt: d.s.cnt || {} };
     var row = (this.others || []).filter(function (p) { return p.state && (p.state.alts || []).map(String).indexOf(me) !== -1; })[0];
-    return row ? { pet: row.pet, nick: row.state.nick, runaway: !!row.state.runaway } : null;
+    return row ? { pet: row.pet, nick: row.state.nick, runaway: !!row.state.runaway, ach: row.state.ach || [], cnt: row.state.cnt || {} } : null;
   };
   // На пиру: достижения и журнал прячутся, на широком экране зверь и «Другие звери» уходят в левую колонку,
   // подарки остаются в центре. Переставляем готовые узлы, поэтому вызывать можно сколько угодно раз.
@@ -2159,6 +2159,7 @@
     if (!card) return;
     var on = feastOn(this.mode);
     card.hidden = !on; if (stat) stat.hidden = !on;
+    var ab0 = this.$("feastAch"); if (ab0 && !on) ab0.hidden = true;
     this.box.classList.toggle("feasting", on);
     if (!on) return;
     this.feastLayout();
@@ -2167,7 +2168,7 @@
     if (sig === this.feastSig) return;
     this.feastSig = sig;
     try { localStorage.setItem("pitomnik_feast_seen_" + (window.UserID || 0), "1"); } catch (e) { /* ок */ }
-    var html = "";
+    var html = "", achHtml = "";
     if (fp && fp.runaway) {
       var photo = this.iconKey || pick(ICONS[fp.pet].filter(function (k) { return k !== "final"; }), window.UserID + fp.pet);
       html += '<h2>Увы, зверь сбежал…</h2><p>…но прислал тебе открытку из Лапландии со своим фото!</p>' +
@@ -2189,10 +2190,21 @@
     if (fp) {
       var key = this.iconKey || (fp.runaway ? "normal" : "final");
       html += '<h3>Иконка с твоим зверем</h3><div class="ic-row"><img class="ic" src="' + iconUrl(fp.pet, key) + '" alt="" width="60" height="60">' +
-        '<div class="ic-acts"><button type="button" data-id="iconRoll">Другая картинка</button>' +
+        '<div class="ic-acts"><button type="button" data-id="iconRoll">Перемешать картинку</button>' +
         '<a href="' + iconUrl(fp.pet, key) + '" target="_blank" rel="noopener">открыть 60×60</a></div></div>';
+      achHtml = '<h2>Твои достижения <span class="count">(' + fp.ach.length + " из " + ACH.length + ')</span></h2><ol class="achlist">' + ACH.map(function (a) {
+        var has = fp.ach.indexOf(a.id) !== -1, t = toyOf(fp.pet, a.id);
+        var prog = has ? "есть" : a.goal ? Math.min(fp.cnt[a.c] || 0, a.goal) + " из " + a.goal : "";
+        return '<li class="' + (has ? "got" : "") + '">' + toyIcon(fp.pet, a.id) + "<span><b>" + esc(a.name) + "</b>" + esc(a.what) + ". Игрушка: " + esc(t.name) + '</span><span class="prog">' + prog + "</span></li>";
+      }).join("") + "</ol>";
     }
     card.innerHTML = html;
+    watchArt(card);
+    // Личные достижения — отдельным блоком сразу под подарками
+    var ab = this.$("feastAch");
+    if (!ab) { ab = document.createElement("section"); ab.className = "card feast-ach"; ab.setAttribute("data-id", "feastAch"); }
+    if (ab.previousElementSibling !== card) card.parentNode.insertBefore(ab, card.nextSibling);
+    ab.hidden = !achHtml; ab.innerHTML = achHtml; watchArt(ab);
     card.querySelectorAll("[data-av]").forEach(function (b) {
       b.addEventListener("click", function () { self.avatarPick = +b.getAttribute("data-av"); self.renderFeast(); });
     });
@@ -2403,7 +2415,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.5" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.6" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
