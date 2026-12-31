@@ -808,7 +808,7 @@
     ".confirm img { width: 70%; aspect-ratio: 1; object-fit: contain; max-width: none; border: 0; }",
     ".col { display: flex; flex-direction: column; gap: 16px; }",
     ".card { background: #fffaf4; border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }",
-    ".feasting .recvcard { display: none; }",
+    ".feasting .recvcard, .feasting .statscard { display: none; }",
     ".feast h3, .feast-stats h3 { margin: 4px 0 0; font: 600 13px/1.3 var(--body); color: var(--ink); }",
     ".feast p { margin: 0; }",
     ".av-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }",
@@ -1163,7 +1163,7 @@
       '<div class="caption" data-id="caption"></div><p class="subcap" data-id="subcap" hidden></p>' +
       '<div class="preview" data-id="preview" hidden><span data-id="previewText"></span><button type="button" data-id="previewClose">Вернуться к игре</button></div>' +
       "</section>";
-    var stats = '<section class="card" data-id="statsCard"><h2>Показатели</h2><dl class="stats" data-id="stats"></dl></section>';
+    var stats = '<section class="card statscard" data-id="statsCard"><h2>Показатели</h2><dl class="stats" data-id="stats"></dl></section>';
     var recv = '<section class="card recvcard"><h2>Ссылкоприемник</h2><form data-id="recv" class="col" style="gap:10px">' +
       (debug
         ? '<label>Текст вместо ссылки<textarea data-id="text" placeholder="Любой текст с меткой внутри, например: фываMYSолдж"></textarea></label>' +
@@ -2386,7 +2386,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.1" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.2" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
