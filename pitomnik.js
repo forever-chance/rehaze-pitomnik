@@ -2139,7 +2139,7 @@
     var row = (this.others || []).filter(function (p) { return p.state && (p.state.alts || []).map(String).indexOf(me) !== -1; })[0];
     return row ? { pet: row.pet, nick: row.state.nick, runaway: !!row.state.runaway } : null;
   };
-  // На пиру: достижения и журнал прячутся, на широком экране зверь уходит в левую колонку,
+  // На пиру: достижения и журнал прячутся, на широком экране зверь и «Другие звери» уходят в левую колонку,
   // подарки остаются в центре. Переставляем готовые узлы, поэтому вызывать можно сколько угодно раз.
   Widget.prototype.feastLayout = function () {
     var wrap = this.box.querySelector(".wrap"), cols = this.box.querySelectorAll(".colx");
@@ -2150,6 +2150,8 @@
     } else if (wrap.classList.contains("lay-3") && cols[1] && card.parentNode !== cols[1]) {
       cols[1].insertBefore(card, cols[1].firstChild);
     }
+    var others = this.$("othersCard"), wide = wrap.classList.contains("lay-c") || wrap.classList.contains("lay-3");
+    if (wide && others && stage.parentNode && others.previousElementSibling !== stage) stage.parentNode.insertBefore(others, stage.nextSibling);
     var hop = this.$("toSide"); if (hop) hop.textContent = "Итоги →";
   };
   Widget.prototype.renderFeast = function () {
@@ -2401,7 +2403,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.4" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.5" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
