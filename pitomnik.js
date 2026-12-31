@@ -662,8 +662,8 @@
   function calm(s) { var c = Object.assign({}, s); c.calm = true; c.sick = null; c.sulkDay = null; c.fedUntil = Math.max(s.fedUntil, s.day); c.attnUntil = Math.max(s.attnUntil, s.day); return c; }
   function view(s, slot) {
     var P = PETS[s.pet];
-    if (isFinal(s)) return { key: "final", text: "Вырос, нарядился и принёс подарок." };
-    if (s.runaway && s.day >= LAST_DAY && finalOpen(s)) return { key: "runaway", fb: "sulk", text: "Так и не вернулся домой: убежал в Лапландию." };
+    if (isFinal(s)) return { key: "final", text: gv(s.pet, "Вырос, нарядился и принёс подарок.", "Выросла, нарядилась и принесла подарок.") };
+    if (s.runaway && s.day >= LAST_DAY && finalOpen(s)) return { key: "runaway", fb: "sulk", text: gv(s.pet, "Так и не вернулся домой: убежал в Лапландию.", "Так и не вернулась домой: убежала в Лапландию.") };
     if (s.runaway) return frozen(s)
       ? { key: "runaway", fb: "sulk", text: "В бегах с " + dateOf(s, s.runaway.day) + ". До 17:00 ещё можно приманить свежим игровым постом.", note: "Иначе подарка не будет" }
       : { key: "runaway", fb: "sulk", text: "В бегах с " + dateOf(s, s.runaway.day) + ". Приманить можно только игровым постом.", note: RUN_NOTE[s.runaway.why] || RUN_NOTE.both };
@@ -2078,6 +2078,8 @@
     return best ? { num: best, name: REWARD_NAMES[best] } : null;
   }
   function iconUrl(pet, key) { return BASE + "icons/" + pet + "/" + key + ".png"; }
+  // Род для текстов пира: лиса — она, остальные звери — он
+  function gv(pet, m, f) { return pet === "fox" ? f : m; }
   var POSTCARD = [
     "Привет из Лапландии! Снега тут по уши, оленей много, а постов совсем нет. Не грусти, я тебя помню.",
     "Пишу из Лапландии. Санта кормит хорошо, но гладит хуже, чем ты. Может, ещё увидимся следующей зимой.",
@@ -2086,18 +2088,20 @@
   function pick(arr, seed) { var h = 0; String(seed).split("").forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return arr[h % arr.length]; }
 
   // Статистика по общей таблице
+  // В общей таблице ники лежат строчными — для итогов возвращаем заглавные
+  function nameCase(s) { return String(s).replace(/(^|[\s\-'])(\S)/g, function (m, a, b) { return a + b.toUpperCase(); }); }
   function feastStats(pets) {
     var rows = (pets || []).filter(function (p) { return PETS[p.pet] && p.state && typeof p.state === "object"; });
     if (!rows.length) return "";
-    var byPet = {}, full = [], close = [], ran = 0, back = 0, away = 0, sick = 0, cured = 0, posts = 0, strokes = 0, achCount = {};
+    var byPet = {}, best = {}, ran = 0, back = 0, away = 0, sick = 0, cured = 0, posts = 0, strokes = 0, achCount = {};
     var top = function (field) {
-      return rows.map(function (p) { return { name: String(p.name || "Игрок " + p.user_id), n: (p.state.cnt && p.state.cnt[field]) || 0 }; })
+      return rows.map(function (p) { return { name: nameCase(p.name || "Игрок " + p.user_id), n: (p.state.cnt && p.state.cnt[field]) || 0 }; })
         .filter(function (x) { return x.n > 0; }).sort(function (a, b) { return b.n - a.n; });
     };
     rows.forEach(function (p) {
-      var st = p.state, ach = st.ach || [], nm = String(p.name || "Игрок " + p.user_id);
+      var st = p.state, ach = st.ach || [], nm = nameCase(p.name || "Игрок " + p.user_id);
       byPet[p.pet] = (byPet[p.pet] || 0) + 1;
-      if (ach.length >= ACH.length) full.push(nm); else if (ach.length === ACH.length - 1) close.push(nm);
+      (best[ach.length] = best[ach.length] || []).push(nm);
       ach.forEach(function (a) { achCount[a] = (achCount[a] || 0) + 1; });
       var returned = ach.indexOf("prodigal") !== -1;
       if (st.runaway || returned) ran++;
@@ -2115,17 +2119,27 @@
     }).join("");
     var writers = top("posts"), petters = top("strokes");
     var rare = ACH.slice().sort(function (a, b) { return (achCount[a.id] || 0) - (achCount[b.id] || 0); })[0];
-    var who = function (list) { return list.length ? list.map(esc).join(", ") : "никто"; };
     var line = function (t, v) { return '<div class="fs-row"><dt>' + t + "</dt><dd>" + v + "</dd></div>"; };
+    var who = function (list) { return list.length ? list.map(esc).join(", ") : "никто"; };
+    // лидеры с учётом ничьей
+    var lead = function (list, one, few, many) {
+      if (!list.length) return "—";
+      var n = list[0].n, all = list.filter(function (x) { return x.n === n; });
+      return all.map(function (x) { return esc(x.name); }).join(", ") + " — " + n + " " + plural(n, one, few, many);
+    };
+    var counts = Object.keys(best).map(Number).sort(function (a, b) { return b - a; });
+    var full = best[ACH.length] || [], near = counts.filter(function (n) { return n < ACH.length && n > 0; })[0];
+    var coll = full.length
+      ? line("Вся коллекция", who(full)) + (near ? line("Были близко, " + near + " из " + ACH.length, who(best[near])) : "")
+      : near ? line("Ближе всех к коллекции, " + near + " из " + ACH.length, who(best[near])) : "";
     return '<h2>Итоги питомника</h2><p class="legend">' + rows.length + " " + plural(rows.length, "зверь", "зверя", "зверей") + " в общей таблице.</p>" +
       '<h3>Каких зверей брали</h3><ul class="fs-bars">' + bars + "</ul>" +
       '<dl class="fs">' +
-      line("Вся коллекция", who(full)) +
-      line("Были близко, 7 из 8", who(close)) +
+      coll +
       line("Побеги", ran + " " + plural(ran, "зверь сбегал", "зверя сбегали", "зверей сбегали") + " хотя бы раз, " + back + " " + plural(back, "вернулся", "вернулись", "вернулись") + " домой" + (away ? ", " + away + " " + plural(away, "остался", "остались", "остались") + " в Лапландии" : "")) +
       line("Несварение", sick + " " + plural(sick, "зверь болел", "зверя болели", "зверей болели") + (cured ? ", " + cured + " " + plural(cured, "вылечен", "вылечены", "вылечены") : "")) +
-      line("Главный постописец", writers.length ? esc(writers[0].name) + " — " + writers[0].n + " " + plural(writers[0].n, "игровой пост", "игровых поста", "игровых постов") : "—") +
-      line("Главный гладильщик", petters.length ? esc(petters[0].name) + " — " + petters[0].n + " " + plural(petters[0].n, "поглаживание", "поглаживания", "поглаживаний") : "—") +
+      line("Главный постописец", lead(writers, "игровой пост", "игровых поста", "игровых постов")) +
+      line("Главный гладильщик", lead(petters, "поглаживание", "поглаживания", "поглаживаний")) +
       line("Самое редкое достижение", esc(rare.name) + " — " + (achCount[rare.id] || 0) + " из " + rows.length) +
       line("Всего за месяц", posts + " " + plural(posts, "игровой пост", "игровых поста", "игровых постов") + " и " + strokes + " " + plural(strokes, "поглаживание", "поглаживания", "поглаживаний")) +
       "</dl>";
@@ -2141,7 +2155,7 @@
     };
     var names = function (ids) { return ids.length ? ids.length + ": " + ids.map(function (id) { return esc(altLabel(id)); }).join(", ") : "нет"; };
     var wards = rows.filter(function (p) { return (p.state.sitters || []).map(String).some(function (id) { return selves.indexOf(id) !== -1; }); })
-      .map(function (p) { return esc(String(p.name || "Игрок " + p.user_id)); });
+      .map(function (p) { return esc(nameCase(p.name || "Игрок " + p.user_id)); });
     var had = function (id) { return fp.ach.indexOf(id) !== -1; };
     var posts = fp.cnt.posts || 0, strokes = fp.cnt.strokes || 0, n = fp.ach.length;
     var line = function (k, v) { return '<div class="fs-row"><dt>' + k + "</dt><dd>" + v + "</dd></div>"; };
@@ -2151,7 +2165,7 @@
       line("Игровые посты", posts + place("posts")) +
       line("Поглаживания", strokes + place("strokes")) +
       line("Несварение", had("doctor") ? (fp.sick ? "вылечили, но снова прихватило" : "было, вылечили") : fp.sick ? "так и не прошло" : "ни разу") +
-      line("Побеги", had("prodigal") ? (fp.runaway ? "возвращался, но снова сбежал" : "сбегал и вернулся") : fp.runaway ? "убежал в Лапландию" : "ни разу") +
+      line("Побеги", had("prodigal") ? (fp.runaway ? gv(fp.pet, "возвращался, но снова сбежал", "возвращалась, но снова сбежала") : gv(fp.pet, "сбегал и вернулся", "сбегала и вернулась")) : fp.runaway ? gv(fp.pet, "убежал в Лапландию", "убежала в Лапландию") : "ни разу") +
       line("Твинки", names(fp.alts)) +
       line("Петситтеры", names(fp.sitters)) +
       line("Подопечные", wards.length ? wards.length + ": " + wards.join(", ") : "нет") +
@@ -2206,9 +2220,9 @@
       var photo = this.iconKey || pick(ICONS[fp.pet].filter(function (k) { return k !== "final"; }), window.UserID + fp.pet);
       html += '<h2>Увы, зверь сбежал…</h2><p>…но прислал тебе открытку из Лапландии со своим фото!</p>' +
         '<div class="postcard"><div class="pc-photo"><img src="' + sprite(fp.pet, photo === "full" ? "playing" : photo) + '" alt=""></div>' +
-        '<div class="pc-text"><p>' + esc(pick(POSTCARD, window.UserID)) + "</p><p class=\"pc-sign\">Твой " + esc(petTitle(fp.pet, fp.nick)) + '</p><span class="pc-stamp" aria-hidden="true">🦌</span></div></div>';
+        '<div class="pc-text"><p>' + esc(pick(POSTCARD, window.UserID)) + "</p><p class=\"pc-sign\">" + gv(fp.pet, "Твой ", "Твоя ") + esc(petTitle(fp.pet, fp.nick)) + '</p><span class="pc-stamp" aria-hidden="true">🦌</span></div></div>';
     } else if (fp) {
-      html += "<h2>Пир в питомнике!</h2><p>" + esc(petTitle(fp.pet, fp.nick)) + " вырос, нарядился и принёс тебе подарок.</p>";
+      html += "<h2>Пир в питомнике!</h2><p>" + esc(petTitle(fp.pet, fp.nick)) + gv(fp.pet, " вырос, нарядился и принёс", " выросла, нарядилась и принесла") + " тебе подарок.</p>";
     } else {
       html += "<h2>Пир в питомнике!</h2><p>Звери выросли и разнесли подарки.</p>";
     }
@@ -2444,7 +2458,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.7" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.9" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
