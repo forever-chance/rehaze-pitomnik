@@ -813,7 +813,8 @@
     ".feast p { margin: 0; }",
     ".av-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }",
     ".av { padding: 0; border: 2px solid transparent; border-radius: 10px; background: none; cursor: pointer; line-height: 0; overflow: hidden; }",
-    ".av img { width: 100%; aspect-ratio: 1; display: block; border-radius: 8px; } .av.on { border-color: var(--food); } .av:hover:not(.on) { border-color: var(--line); }",
+    ".av img { width: 100%; aspect-ratio: 1; display: block; border-radius: 8px; filter: grayscale(.85) brightness(1.04); opacity: .8; transition: filter .45s ease, opacity .45s ease; }",
+    ".av:hover img, .av:focus-visible img, .av.on img { filter: none; opacity: 1; } .av.on { border-color: var(--food); } .av:hover:not(.on) { border-color: var(--line); }",
     ".av-big { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; } .av-big img { width: 180px; height: 180px; border-radius: 10px; box-shadow: 0 6px 18px rgba(43,30,37,.18); }",
     ".av-big figcaption { font-size: 12px; color: var(--muted); } .feast a { color: var(--pine); }",
     ".ic-row { display: flex; align-items: center; gap: 12px; } .ic { width: 60px; height: 60px; border-radius: 10px; background: var(--stage); border: 1px solid var(--line); }",
@@ -2400,7 +2401,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.3" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.4" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
