@@ -2369,6 +2369,9 @@
     run: function () {
       if (!Store.onForum() || Date.now() < LAUNCH || document.querySelector(".pitomnik-host, [data-pitomnik]")) return;
       var self = this, v = this.get(this.key());
+      // Закрытое крестиком уведомление больше не показывается никогда
+      var off = false; try { off = !!localStorage.getItem("pitomnik_remind_off_" + (window.UserID || 0)); } catch (e) { /* ок */ }
+      if (off) return;
       if (feastOn("days")) {
         var seen = false; try { seen = !!localStorage.getItem("pitomnik_feast_seen_" + (window.UserID || 0)); } catch (e) { /* ок */ }
         var rw = rewardFor(window.UserLogin), url = (v && v.url) || window.PITOMNIK_TOPIC_URL;
@@ -2419,10 +2422,10 @@
         lines.map(function (x) { return '<p class="' + x.tone + '">' + esc(x.t) + "</p>"; }).join("") +
         (lines.some(function (x) { return x.tone === "bad" && x.art !== "sick"; }) ? '<p class="note">Нет своих постов? Подойдут ссылки на сообщения твинков и игрока-помощника. А если вас не будет, назначьте петситтера: это делается в ссылкоприемнике.</p>' : "") +
         (v.url ? '<a href="' + esc(v.url) + '">' + (v.feast ? "За наградой →" : "К зверю →") + "</a>" : "") +
-        '</div><button type="button" aria-label="Скрыть до завтра" title="Скрыть до завтра">×</button></div>';
+        '</div><button type="button" aria-label="Закрыть насовсем" title="Закрыть насовсем">×</button></div>';
       root.querySelector("img").addEventListener("error", function () { this.src = sprite(v.pet, "normal"); }, { once: true });
       root.querySelector("button").addEventListener("click", function () {
-        self.put(self.hideKey(), { day: today });
+        try { localStorage.setItem("pitomnik_remind_off_" + (window.UserID || 0), "1"); } catch (e) { /* ок */ }
         host.remove();
       });
       (document.body || document.documentElement).appendChild(host);
@@ -2458,7 +2461,7 @@
       });
     });
   }
-  window.Pitomnik = { scan: function () { scan(document); }, version: "1.6.9" };
+  window.Pitomnik = { scan: function () { scan(document); }, version: "1.7.0" };
   function start() { scan(document); try { Remind.run(); } catch (e) { /* напоминалка не должна ломать страницу */ } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
